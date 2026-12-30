@@ -11,6 +11,28 @@ export const C = {
 };
 export const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 });
 
+// 建築與樹木用的材質：擋在鏡頭和角色之間的部分變透明，角色永遠看得到。view 由 Walk 每格更新
+export const view = { uEye: { value: new THREE.Vector3() }, uWho: { value: new THREE.Vector3() }, uOn: { value: 0 } };
+export const seeThrough = mat.clone();
+seeThrough.onBeforeCompile = (s) => {
+  Object.assign(s.uniforms, view);
+  s.vertexShader = `varying vec3 vSee;\n${s.vertexShader}`.replace('#include <project_vertex>', `#include <project_vertex>
+    vec4 see = vec4(transformed, 1.0);
+    #ifdef USE_INSTANCING
+      see = instanceMatrix * see;
+    #endif
+    vSee = (modelMatrix * see).xyz;`);
+  s.fragmentShader = `uniform vec3 uEye, uWho; uniform float uOn; varying vec3 vSee;\n${s.fragmentShader}`.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    if (uOn > 0.5 && vSee.y > uWho.y - 0.35) {
+      vec3 way = uWho - uEye, off = vSee - uEye; float len = length(way), t = dot(off, way) / len;
+      if (t > 0.0 && t < len - 0.6) {
+        float r = length(off - way / len * t) * len / t;
+        float solid = smoothstep(1.0, 1.5, r);
+        if (solid < 1.0 && solid <= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+      }
+    }`);
+};
+
 export const box = (w, h, d, r = 0.08) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1));
 export const cyl = (rt, rb, h, n = 16) => new THREE.CylinderGeometry(rt, rb, h, n);
 export const cone = (r, h, n = 16) => new THREE.ConeGeometry(r, h, n);

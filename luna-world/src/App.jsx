@@ -30,7 +30,7 @@ export default function App() {
   const [zone, setZone] = useState(null), [topic, setTopic] = useState(null), [done, setDone] = useState({}), [rec, setRec] = useState({}), [qs, setQs] = useState([]), [chat, setChat] = useState([]);
   // 角色資料和實驗版本分開：avatar 不會進入對話請求，version 不會進入角色請求
   const [code, setCode] = useState(normId(query.get('p'))), [avatar, setAvatar] = useState(null), [busy, setBusy] = useState(false), [walking, setWalking] = useState(true), [near, setNear] = useState(null), [talk, setTalk] = useState(null), [note, setNote] = useState(null), [welcome, setWelcome] = useState(''), [problem, setProblem] = useState(null), [moved, setMoved] = useState(false);
-  const walk = useRef({ input: { key: [0, 0], joy: [0, 0], run: false }, orbit: { yaw: 0, pitch: 0.22, zoom: 1, spin: 0, to: null, held: false, pitchRange: [0.04, 1.15], zoomRange: [0.45, 1.9], sign: -1 } }).current;
+  const walk = useRef({ input: { key: [0, 0], joy: [0, 0], run: false }, orbit: { yaw: 0, pitch: 0.74, zoom: 1, spin: 0, to: null, held: false, pitchRange: [0.42, 1.25], zoomRange: [0.55, 1.5], sign: -1 } }).current;
   const log = useRef([]), body = useRef();
   const intro = stage === 'intro', making = stage === 'creator', codeBad = !TEST && code !== '' && !validId(code), free = stage === 'world' && !zone && !talk;
   const track = (type, data = {}) => {

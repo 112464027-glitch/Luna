@@ -1,6 +1,6 @@
 // 地面高度、碰撞與活動範圍。純計算，不依賴畫面，可以單獨測試。
 export const RADIUS = 0.3;
-export const WALK = 2, RUN = 4.2;
+export const WALK = 2.7, RUN = 4.8;
 
 // 島的輪廓（與地形模型同一條曲線）
 export const edge = (t, k = 1) => {
@@ -24,7 +24,7 @@ function clampToIsland(p) {
   p.x = qx * 0.999; p.z = (qz + 1) * 0.999 - 1;
 }
 
-// 障礙物：圓 { x, z, r, h } 或可旋轉的方塊 { x, z, w, d, ry, h }；h 是高度，鏡頭避障也會用到
+// 障礙物：圓 { x, z, r, h } 或可旋轉的方塊 { x, z, w, d, ry, h }
 export const circle = (x, z, r, h = 2, cam) => ({ x, z, r, h, cam });
 export const block = (x, z, w, d, ry = 0, h = 2) => ({ x, z, hw: w / 2, hd: d / 2, c: Math.cos(ry), s: Math.sin(ry), h });
 const local = (o, x, z) => { const dx = x - o.x, dz = z - o.z; return [dx * o.c - dz * o.s, dx * o.s + dz * o.c]; };
@@ -48,34 +48,21 @@ export function pushOut(p, list, rad = RADIUS) {
 export const overlaps = (x, z, list, rad = RADIUS - 0.02) => { const p = { x, z }; pushOut(p, list, rad); return Math.hypot(p.x - x, p.z - z) > 1e-4; };
 
 // 走一步：先移動，再推出障礙物。每格最多 0.1，快跑也不會穿牆。
-export function step(p, vx, vz, dt, world) {
-  const n = Math.max(1, Math.ceil((Math.hypot(vx, vz) * dt) / 0.1));
-  for (let i = 0; i < n; i++) {
-    const ox = p.x, oz = p.z, stuck = overlaps(ox, oz, world.solids), sx = (vx * dt) / n, sz = (vz * dt) / n;
-    p.x += sx; p.z += sz;
-    if (world.wet(p.x, p.z)) { // 水邊：沿著可走的方向滑過去
-      if (!world.wet(p.x, oz)) p.z = oz; else if (!world.wet(ox, p.z)) p.x = ox; else { p.x = ox; p.z = oz; }
-    }
-    const bx = p.x, bz = p.z;
-    for (let k = 0; k < 3; k++) pushOut(p, world.solids);
-    clampToIsland(p);
-    if (stuck) continue; // 起點本來就卡住時，只往外推
-    // 夾在兩個障礙物之間、或被推進水裡時，退回原位
-    if (overlaps(p.x, p.z, world.solids) || (world.wet(p.x, p.z) && !world.wet(ox, oz)) || Math.hypot(p.x - bx, p.z - bz) > 0.6) { p.x = ox; p.z = oz; }
-  }
+function move(p, sx, sz, world) {
+  const ox = p.x, oz = p.z, stuck = overlaps(ox, oz, world.solids);
+  p.x += sx; p.z += sz;
+  if (world.wet(p.x, p.z) && !world.wet(ox, oz)) { p.x = ox; p.z = oz; return false; }
+  const bx = p.x, bz = p.z;
+  for (let k = 0; k < 3; k++) pushOut(p, world.solids);
+  clampToIsland(p);
+  if (stuck) return true; // 起點本來就卡住時，只往外推
+  // 夾在兩個障礙物之間、或被推進水裡時，退回原位
+  if (overlaps(p.x, p.z, world.solids) || (world.wet(p.x, p.z) && !world.wet(ox, oz)) || Math.hypot(p.x - bx, p.z - bz) > 0.6) { p.x = ox; p.z = oz; return false; }
+  return true;
 }
-
-// 鏡頭避障：從角色往鏡頭方向找，碰到夠高的物體就拉近
-export function clearDistance(tx, ty, tz, dx, dy, dz, want, solids) {
-  for (let d = 0.5; d < want; d += 0.2) {
-    const x = tx + dx * d, y = ty + dy * d, z = tz + dz * d;
-    for (const o of solids) {
-      if (y > o.h) continue;
-      if (o.cam) { if (y > 0.7 * o.cam && Math.hypot(x - o.x, z - o.z) < 0.85 * o.cam) return Math.max(1.4, d - 0.3); continue; }
-      if (o.r) { if (o.r > 0.45 && Math.hypot(x - o.x, z - o.z) < o.r + 0.2) return Math.max(1.4, d - 0.3); continue; }
-      const [lx, lz] = local(o, x, z);
-      if (Math.abs(lx) < o.hw + 0.2 && Math.abs(lz) < o.hd + 0.2) return Math.max(1.4, d - 0.3);
-    }
-  }
-  return want;
+// 直走不通時，往兩側偏一點再試，沿著牆或水邊滑過去，不會黏住
+const TURNS = [0, 0.5, -0.5, 1, -1, 1.4, -1.4].map((a) => [Math.cos(a), Math.sin(a)]);
+export function step(p, vx, vz, dt, world) {
+  const n = Math.max(1, Math.ceil((Math.hypot(vx, vz) * dt) / 0.1)), dx = (vx * dt) / n, dz = (vz * dt) / n;
+  for (let i = 0; i < n; i++) for (const [c, s] of TURNS) if (move(p, (dx * c - dz * s) * c, (dx * s + dz * c) * c, world)) break;
 }

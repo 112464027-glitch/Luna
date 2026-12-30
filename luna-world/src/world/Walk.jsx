@@ -7,9 +7,11 @@ import { ONE_SHOT, SEAT } from '../avatar/clips.js';
 import { callName } from '../avatar/options.js';
 import { usePointerOrbit } from './controls.js';
 import { ENTRY, NPCS, PLACES, SPOTS, START, ground, npcSolids, solids, wet } from './layout.js';
-import { RUN, WALK, clearDistance, overlaps, step } from './physics.js';
+import { RUN, WALK, overlaps, step } from './physics.js';
 import { NPC } from '../content.js';
+import { view } from './kit.js';
 
+export const VIEW = { pitch: 0.74, wide: 13, tall: 18 }; // 預設視角與距離
 export const SCALE = 0.74; // 角色模型單位 → 世界單位
 const turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -31,34 +33,34 @@ function Npc({ info, walk, talking }) {
 export function Walk({ avatar, walk, trees, active, panel, talk, onNear }) {
   const { camera, size, gl } = useThree(), body = useRef(), rig = useRef();
   const world = useMemo(() => ({ solids: [...solids(trees), ...npcSolids], wet }), [trees]);
-  const orbit = walk.orbit, st = useRef({ v: 0, y: null, near: null, until: 0, one: null, sit: null, cam: null, ox: 0, oy: 0, dist: 5 }).current;
+  const orbit = walk.orbit, st = useRef({ v: 0, y: null, near: null, until: 0, one: null, sit: null, cy: null, lx: 0, lz: 0, ox: 0, oy: 0 }).current;
   usePointerOrbit(gl.domElement, orbit);
   useEffect(() => {
     if (walk.x === undefined) Object.assign(walk, { x: START[0], z: START[1], yaw: Math.PI });
     walk.solids = world.solids;
     // 從按鈕或地圖進入某區：人已經在附近就不移動
-    walk.place = (id) => { const p = PLACES[id]; if (Math.hypot(walk.x - p.at[0], walk.z - p.at[1]) < p.size * 1.05) return; [walk.x, walk.z] = ENTRY[id]; walk.yaw = Math.PI; orbit.yaw = 0; st.sit = null; st.y = null; st.cam = null; };
-    walk.sit = (seat) => { st.sit = seat; orbit.to = seat[2] + 1.15; };
+    walk.place = (id) => { const p = PLACES[id]; if (Math.hypot(walk.x - p.at[0], walk.z - p.at[1]) < p.size * 1.05) return; [walk.x, walk.z] = ENTRY[id]; walk.yaw = Math.PI; orbit.yaw = 0; st.sit = null; st.y = null; st.cy = null; st.lx = st.lz = 0; };
+    walk.reset = () => { orbit.to = 0; };
+    walk.sit = (seat) => { st.sit = seat; };
     walk.emote = (clip, sec = ONE_SHOT[clip]) => { if (st.sit) return; st.one = clip; st.until = performance.now() + sec * 1000; };
     walk.calm = () => { st.one = null; };
     if (import.meta.env.DEV) window.__walk = walk;
   }, [walk, world, orbit, st]);
-  useEffect(() => () => { camera.near = 5; camera.clearViewOffset(); }, [camera]);
+  useEffect(() => () => { camera.near = 5; camera.clearViewOffset(); view.uOn.value = 0; }, [camera]);
 
   useFrame((_, raw) => {
-    const dt = Math.min(raw, 0.05), now = performance.now(), inp = walk.input;
+    const dt = Math.min(raw, 0.12), now = performance.now(), inp = walk.input;
     let [ix, iy] = active ? (Math.hypot(...inp.joy) > 0.18 ? inp.joy : inp.key) : [0, 0];
     const mag = Math.hypot(ix, iy), go = mag > 0;
     if (go) { ix /= mag; iy /= mag; } // 斜走不會比較快；搖桿只決定方向與走或跑
     const run = go && (inp.run || Math.hypot(...inp.joy) > 0.92);
-    if (st.sit && go) { const [sx, sz, ry] = st.sit; [walk.x, walk.z] = [[0, 0.62], [0.95, 0.1], [-0.95, 0.1], [0, -0.7]].map(([a, b]) => [sx + a * Math.cos(ry) + b * Math.sin(ry), sz - a * Math.sin(ry) + b * Math.cos(ry)]).find(([a, b]) => !overlaps(a, b, world.solids)) || [walk.x, walk.z]; st.sit = null; orbit.to = null; }
+    if (st.sit && go) { const [sx, sz, ry] = st.sit; [walk.x, walk.z] = [[0, 0.62], [0.95, 0.1], [-0.95, 0.1], [0, -0.7]].map(([a, b]) => [sx + a * Math.cos(ry) + b * Math.sin(ry), sz - a * Math.sin(ry) + b * Math.cos(ry)]).find(([a, b]) => !overlaps(a, b, world.solids)) || [walk.x, walk.z]; st.sit = null; }
     st.v += ((go ? (run ? RUN : WALK) : 0) - st.v) * ease(12, dt);
     if (st.v < 0.03) st.v = 0;
     if (go) {
       const s = Math.sin(orbit.yaw), c = Math.cos(orbit.yaw), dx = c * ix - s * iy, dz = -s * ix - c * iy;
       st.dx = dx; st.dz = dz; st.one = null;
       walk.yaw = turnTo(walk.yaw, Math.atan2(dx, dz), ease(12, dt));
-      if (!orbit.held && now - (orbit.used || 0) > 1400) orbit.yaw = turnTo(orbit.yaw, walk.yaw + Math.PI, Math.abs(ix) * 0.75 * dt);
     }
     if (st.v && st.dx !== undefined && !st.sit) step(walk, st.dx * st.v, st.dz * st.v, dt, world);
     walk.speed = st.v; walk.clip = rig.current?.current;
@@ -66,8 +68,8 @@ export function Walk({ avatar, walk, trees, active, panel, talk, onNear }) {
     // 動畫：移動優先，其次是坐下、單次動作、待機
     let clip = 'Idle', rate = 1;
     if (st.sit) clip = 'Sit';
-    else if (st.v > 3) { clip = 'Run'; rate = st.v / RUN; }
-    else if (st.v > 0.25) { clip = 'Walk'; rate = Math.max(0.6, st.v / WALK); }
+    else if (st.v > WALK + 0.6) { clip = 'Run'; rate = st.v / 4.2; }
+    else if (st.v > 0.25) { clip = 'Walk'; rate = Math.max(0.6, st.v / 2); }
     else if (st.one && now < st.until) clip = st.one;
     else if (talk) clip = 'Talk';
     const h = avatar.appearance.height;
@@ -83,23 +85,19 @@ export function Walk({ avatar, walk, trees, active, panel, talk, onNear }) {
     if (active && !st.sit) for (const s of SPOTS) { const d = Math.hypot(s.x - walk.x, s.z - walk.z) / s.r; if (d < best) { best = d; near = s; } }
     if (near !== st.near) { st.near = near; onNear(near); }
 
-    // 鏡頭
-    if (orbit.to !== null) { const g = Math.atan2(Math.sin(orbit.to - orbit.yaw), Math.cos(orbit.to - orbit.yaw)); orbit.yaw += g * ease(5, dt); if (Math.abs(g) < 0.01) orbit.to = null; }
-    const side = size.width >= 820, tall = size.height > size.width, want = (tall ? 6.4 : 5.2) * orbit.zoom;
-    const goal = [px, st.y + 0.95 * h, pz];
-    st.cam = st.cam ? st.cam.map((v, i) => v + (goal[i] - v) * ease(i === 1 ? 7 : 12, dt)) : goal;
-    // 被擋住時先把鏡頭抬高，抬高也不夠才拉近
-    const aim = (pitch) => [Math.sin(orbit.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(orbit.yaw) * Math.cos(pitch)];
-    let lift = orbit.pitch, room = -1;
-    for (const p of [orbit.pitch, 0.5, 0.75, 1, 1.2]) { if (p < orbit.pitch) continue; const f = clearDistance(...st.cam, ...aim(p), want, world.solids); if (f > room + 0.3) { room = f; lift = p; } if (f > want * 0.8) break; }
-    st.pitch = st.pitch === undefined || orbit.held ? Math.max(orbit.pitch, orbit.held ? Math.min(st.pitch ?? 0, lift) : 0) : st.pitch + (lift - st.pitch) * ease(5, dt);
-    const dir = aim(st.pitch), free = clearDistance(...st.cam, ...dir, want, world.solids);
-    st.dist += (free - st.dist) * ease(free < st.dist ? 16 : 3.5, dt);
-    camera.position.set(st.cam[0] + dir[0] * st.dist, 0, st.cam[2] + dir[2] * st.dist);
-    camera.position.y = Math.max(st.cam[1] + dir[1] * st.dist, ground(camera.position.x, camera.position.z) + 0.3);
-    camera.lookAt(...st.cam);
+    // 鏡頭：固定的斜上方視角，只有使用者拖曳時才轉。擋住角色的東西由 seeThrough 變透明，鏡頭不閃避
+    if (orbit.to !== null) { const g = Math.atan2(Math.sin(orbit.to - orbit.yaw), Math.cos(orbit.to - orbit.yaw)); orbit.yaw += g * ease(8, dt); orbit.pitch += (VIEW.pitch - orbit.pitch) * ease(8, dt); orbit.zoom += (1 - orbit.zoom) * ease(8, dt); if (Math.abs(g) < 0.005 && Math.abs(orbit.pitch - VIEW.pitch) < 0.005) orbit.to = null; }
+    const side = size.width >= 820, tall = size.height > size.width, dist = (tall ? VIEW.tall : VIEW.wide) * orbit.zoom;
+    // 往前進方向多看一點
+    const ahead = st.v && !st.sit ? (st.v / RUN) * 1.3 : 0;
+    st.lx += ((st.dx || 0) * ahead - st.lx) * ease(2.2, dt); st.lz += ((st.dz || 0) * ahead - st.lz) * ease(2.2, dt);
+    st.cy = st.cy === null ? st.y : st.cy + (st.y - st.cy) * ease(4, dt);
+    const tx = px + st.lx, ty2 = st.cy + 0.8 * h, tz = pz + st.lz, cp = Math.cos(orbit.pitch);
+    camera.position.set(tx + Math.sin(orbit.yaw) * cp * dist, ty2 + Math.sin(orbit.pitch) * dist, tz + Math.cos(orbit.yaw) * cp * dist);
+    camera.lookAt(tx, ty2, tz);
+    view.uEye.value.copy(camera.position); view.uWho.value.set(px, st.y + 0.7 * h, pz); view.uOn.value = 1;
     st.ox += ((panel && side ? 440 / size.width / 2 : 0) - st.ox) * ease(4, dt); st.oy += ((panel && !side ? 0.29 : 0) - st.oy) * ease(4, dt);
-    if (camera.near !== 0.1) camera.near = 0.1;
+    if (camera.near !== 1) camera.near = 1;
     camera.setViewOffset(size.width, size.height, st.ox * size.width, st.oy * size.height, size.width, size.height);
   });
   return (

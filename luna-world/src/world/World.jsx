@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, PerformanceMonitor } from '@react-three/drei';
-import { C, Kit, ball, mat, rng } from './kit.js';
+import { C, Kit, ball, mat, rng, seeThrough } from './kit.js';
 import * as M from './models.js';
 import { BRIDGE, HILLS, HOUSES, PLACES, POND } from './layout.js';
 import { edge } from './physics.js';
@@ -84,9 +84,9 @@ function Many({ geo, items, shadow }) {
     ref.current.instanceMatrix.needsUpdate = true;
     ref.current.computeBoundingSphere();
   }, [items]);
-  return <instancedMesh ref={ref} args={[geo, mat, items.length]} castShadow={shadow} receiveShadow={shadow} raycast={() => null} />;
+  return <instancedMesh ref={ref} args={[geo, seeThrough, items.length]} castShadow={shadow} receiveShadow={shadow} raycast={() => null} />;
 }
-const Mesh = ({ geo, ...p }) => <mesh geometry={geo} material={mat} castShadow receiveShadow {...p} />;
+const Mesh = ({ geo, ...p }) => <mesh geometry={geo} material={seeThrough} castShadow receiveShadow {...p} />;
 
 export function Luna({ wave = true, ...props }) {
   const g = useMemo(M.lunaParts, []);
@@ -112,9 +112,10 @@ export function Luna({ wave = true, ...props }) {
   );
 }
 
-function Zone({ id, active, walking, onEnter, done, children }) {
-  const p = PLACES[id], ref = useRef(), [hot, setHot] = useState(false), z = ZONES.find((q) => q.id === id);
-  useFrame((_, dt) => { const s = THREE.MathUtils.damp(ref.current.scale.y, hot && !active ? 1.045 : 1, 10, dt); ref.current.scale.setScalar(s); });
+function Zone({ id, active, walking, walk, onEnter, done, children }) {
+  const p = PLACES[id], ref = useRef(), [hot, setHot] = useState(false), [here, setHere] = useState(false), z = ZONES.find((q) => q.id === id);
+  // 走到區域裡面時收起招牌，避免蓋住角色
+  useFrame((_, dt) => { const h = walking && Math.hypot(walk.x - p.at[0], walk.z - p.at[1]) < p.size * 1.15; if (h !== here) setHere(h); const s = THREE.MathUtils.damp(ref.current.scale.y, hot && !active ? 1.045 : 1, 10, dt); ref.current.scale.setScalar(s); });
   useEffect(() => { document.body.style.cursor = hot && !active ? 'pointer' : ''; return () => { document.body.style.cursor = ''; }; }, [hot, active]);
   return (
     <group position={[p.at[0], 0, p.at[1]]}>
@@ -122,7 +123,7 @@ function Zone({ id, active, walking, onEnter, done, children }) {
         {children}
         <mesh position={[0, 1.6, 0]} visible={false}><cylinderGeometry args={[p.size * 0.85, p.size * 0.85, 3.4, 12]} /></mesh>
       </group>
-      {active === null && (
+      {active === null && !here && (
         <Html position={[0, p.top, id === 'plaza' ? -2.5 : id === 'village' ? -2.5 : -1]} zIndexRange={[10, 0]}>
           <button className={`sign${done ? ' done' : ''}`} style={{ '--c': z.color }} onClick={() => onEnter(id)} onPointerEnter={() => setHot(true)} onPointerLeave={() => setHot(false)}>
             <span className="num">{done ? '✓' : z.no}</span><span><b>{z.en}</b><T zh={z.zh} id={z.idn} /></span>
@@ -238,22 +239,22 @@ function Sun({ small }) {
 
 export default function World({ zone, topic, onEnter, onTopic, done, intro, onReady, avatar, walking, walk, paused, talk, active, onNear }) {
   const small = window.innerWidth < 820;
-  const [dpr, setDpr] = useState(Math.min(window.devicePixelRatio, small ? 1.75 : 2));
+  const [dpr, setDpr] = useState(Math.min(window.devicePixelRatio, 1.5));
   const g = useMemo(() => ({ ground: ground(), plaza: M.plaza(), vbase: M.villageBase(), station: M.station(), clinic: M.clinic(), hub: M.hub(), moon: M.moon(), ring: M.ring(), trees: M.treeKinds(), flowers: [C.pink, C.white, C.orange, C.purple].map(M.flower), ...{ s: scatter() } }), []);
   const [awake, setAwake] = useState(true);
   useEffect(() => { const f = () => setAwake(!document.hidden); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
   const on = Boolean(walking && avatar && !intro); walk.on = on;
-  const z = (id) => ({ id, active: intro || paused ? 'intro' : zone, walking: on, onEnter, done: done[id] });
+  const z = (id) => ({ id, active: intro || paused ? 'intro' : zone, walking: on, walk, onEnter, done: done[id] });
   return (
     <Canvas flat shadows={{ type: THREE.PCFShadowMap }} dpr={dpr} frameloop={awake && !paused ? 'always' : 'never'} camera={{ fov: 26, near: 5, far: 260 }} gl={{ antialias: true, powerPreference: 'high-performance' }} onCreated={({ gl }) => { window.__luna = gl; onReady?.(); }}>
       <color attach="background" args={['#6fd6ef']} />
-      <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(1, d - 0.4))} flipflops={3} />
+      <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(0.8, d - 0.25))} flipflops={3} />
       <hemisphereLight args={['#eaf8ff', '#c9b88a', 1.55]} />
       <Sun small={small} />
       {on ? <Walk {...{ avatar, walk, active, talk, onNear }} trees={g.s.trees} panel={Boolean(zone)} /> : <Rig zone={zone} intro={intro} />}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.3, 0]}><planeGeometry args={[400, 400]} /><meshBasicMaterial color="#5fcfec" /></mesh>
       <Shore />
-      <Mesh geo={g.ground} castShadow={false} />
+      <Mesh geo={g.ground} material={mat} castShadow={false} />
       {g.trees.map((t, i) => <Many key={i} geo={t} items={g.s.trees[i]} shadow />)}
       {g.flowers.map((t, i) => <Many key={i} geo={t} items={g.s.flowers[i]} />)}
       <Rides />
