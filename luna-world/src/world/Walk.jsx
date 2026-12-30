@@ -10,6 +10,7 @@ import { ENTRY, NPCS, PLACES, SPOTS, START, ground, npcSolids, solids, wet } fro
 import { RUN, WALK, overlaps, step } from './physics.js';
 import { NPC } from '../content.js';
 import { view } from './kit.js';
+import { Trail } from './Trail.jsx';
 
 export const VIEW = { pitch: 0.74, wide: 13, tall: 18 }; // 預設視角與距離
 export const SCALE = 0.74; // 角色模型單位 → 世界單位
@@ -37,7 +38,7 @@ function Npc({ info, walk, talking }) {
 }
 
 // 第三人稱移動與跟隨鏡頭。walk 是和介面共用的物件：input（方向）、位置，以及 sit／emote／place 指令。
-export function Walk({ avatar, walk, trees, active, panel, talk, onNear }) {
+export function Walk({ avatar, walk, trees, active, panel, talk, onNear, target }) {
   const { camera, size, gl } = useThree(), body = useRef(), rig = useRef();
   const world = useMemo(() => ({ solids: [...solids(trees), ...npcSolids], wet }), [trees]);
   // 必須在第一格畫面之前就有位置，否則鏡頭會算出 NaN，整個畫面只剩天空
@@ -111,6 +112,7 @@ export function Walk({ avatar, walk, trees, active, panel, talk, onNear }) {
   return (
     <>
       <group ref={body}><Avatar config={avatar} clip={null} rigRef={rig} scale={SCALE} /><Html center position={[0, 1.42 * avatar.appearance.height + 0.12, 0]} zIndexRange={[9, 0]}><span className="name me">{callName(avatar)}</span></Html></group>
+      <Trail walk={walk} solids={world.solids} target={active ? target : null} />
       {NPCS.map((n) => <Npc key={n.id} info={n} walk={walk} talking={talk === n.id} />)}
     </>
   );
