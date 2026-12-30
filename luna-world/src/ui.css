@@ -211,7 +211,7 @@ kbd{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;ba
 .boom{position:absolute;left:50%;top:26%;z-index:2;font:800 clamp(52px,11vw,128px)/1 var(--display);color:#ffd447;-webkit-text-stroke:3px #3b2a55;paint-order:stroke fill;-webkit-text-stroke-width:12px;text-align:center;pointer-events:none;white-space:nowrap;animation:boom 1.5s .75s cubic-bezier(.2,1.7,.4,1) both}.boom .idn{color:#fff!important;font-size:.5em}
 @keyframes boom{0%{transform:translate(-50%,-50%) scale(.2) rotate(-14deg);opacity:0}25%,75%{transform:translate(-50%,-50%) rotate(-6deg);opacity:1}100%{transform:translate(-50%,-50%) scale(1.1) rotate(-6deg);opacity:0}}
 @media(max-width:819px){
-  .walking .note{top:182px}
+  .walking:not(.in-tut) .note{top:240px}
   .moons{left:12px;top:120px;padding:5px 8px}.moon{width:20px;height:20px}
   .quest{font-size:13px;min-height:36px;padding:3px 12px 3px 7px}.got{top:64px}
   .ride{right:12px;bottom:auto;top:180px;padding:4px;gap:0}.ride button{width:48px;height:48px;min-height:48px;padding:0;justify-content:center}.ride button .t{display:none}.ride .face{width:44px;height:44px;border-radius:13px}
