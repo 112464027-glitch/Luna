@@ -7,6 +7,7 @@ import * as M from './models.js';
 import { BRIDGE, HILLS, HOUSES, PATHS, PLACES, POND } from './layout.js';
 import { edge } from './physics.js';
 import { Walk } from './Walk.jsx';
+import { Room } from './Room.jsx';
 import { TOPICS, ZONES } from '../content.js';
 import { T } from '../lang.jsx';
 
@@ -208,6 +209,7 @@ function Rig({ zone, intro }) {
     return () => { el.removeEventListener('pointerdown', down); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
   }, [gl, zone, portrait, st]);
   useFrame((_, dt) => {
+    if (zone) return;
     const aspect = size.width / size.height, half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), pitch = portrait && !zone ? 0.98 : 0.74, yaw = 0;
     const p = zone && PLACES[zone];
     const side = size.width >= 820 ? 'right' : 'bottom';
@@ -247,7 +249,8 @@ export default function World({ zone, topic, onEnter, onTopic, done, intro, onRe
       <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(0.8, d - 0.25))} flipflops={3} />
       <hemisphereLight args={['#eaf8ff', '#c9b88a', 1.55]} />
       <Sun small={small} />
-      {on ? <Walk {...{ avatar, walk, active, talk, onNear, target }} trees={g.s.trees} panel={Boolean(zone)} /> : <Rig zone={zone} intro={intro} />}
+      {zone && !intro && <Room zone={zone} avatar={avatar} walk={walk}>{zone === 'hub' && <group rotation={[0, -0.4, 0]}><Luna scale={0.72} /></group>}</Room>}
+      {on ? <Walk {...{ avatar, walk, active, talk, onNear, target }} trees={g.s.trees} inside={Boolean(zone)} /> : <Rig zone={zone} intro={intro} />}
       {!on && !intro && avatar && !zone && walk.x !== undefined && <Html center position={[walk.x, 1.9, walk.z]} zIndexRange={[30, 20]}><span className="here"><T zh="你在這裡" id="Kamu di sini" /></span></Html>}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.3, 0]}><planeGeometry args={[400, 400]} /><meshBasicMaterial color="#5fcfec" /></mesh>
       <Shore />

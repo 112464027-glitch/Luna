@@ -77,11 +77,11 @@ export const NPC = {
     { zh: 'Luna AI 對話中心在左邊的山丘上。', id: 'Pusat Obrolan Luna AI ada di bukit sebelah kiri.' }] },
 };
 export const VERBS = {
-  luna: { zh: '和 Luna 說話', id: 'Bicara dengan Luna' }, enter: { zh: '進入建築', id: 'Masuk ke gedung' }, explore: { zh: '探索區域', id: 'Jelajahi area' }, info: { zh: '查看資訊', id: 'Lihat informasi' }, sit: { zh: '坐下', id: 'Duduk' },
+  luna: { zh: '和 Luna 說話', id: 'Bicara dengan Luna' }, enter: { zh: '進門', id: 'Masuk' }, house: { zh: '進屋看看', id: 'Masuk rumah' }, sit: { zh: '坐下', id: 'Duduk' },
 };
 export function promptOf(s) {
   if (s.type === 'npc') return { zh: `和 ${NPC[s.npc].name} 說話`, id: `Bicara dengan ${NPC[s.npc].name}` };
   if (s.type === 'luna' || s.type === 'sit') return VERBS[s.type];
-  const v = VERBS[s.verb], t = s.type === 'topic' ? TOPICS[s.topic] : ZONES.find((z) => z.id === s.zone);
+  const v = s.type === 'topic' ? VERBS.house : VERBS.enter, t = s.type === 'topic' ? TOPICS[s.topic] : ZONES.find((z) => z.id === s.zone);
   return { zh: `${v.zh}：${t.zh}`, id: `${v.id}: ${t.idn}` };
 }
