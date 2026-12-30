@@ -1,42 +1,82 @@
-import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Lang, T } from './lang.jsx';
-import { ZONES } from './content.js';
+import { NPC, TOPICS, ZONES, promptOf } from './content.js';
 import { PANELS } from './panels.jsx';
 import { DEMO } from './api.js';
+import { Guard } from './guard.jsx';
+import { normId, validId } from './avatar/options.js';
+import { loadAvatar, saveAvatar } from './avatar/store.js';
+import { useKeys } from './world/controls.js';
+import { Emotes, Stick } from './world/Pad.jsx';
 const World = lazy(() => import('./world/World.jsx'));
+const Creator = lazy(() => import('./avatar/Creator.jsx'));
 
-// 受試者連結：?v=1 或 ?v=2，畫面不顯示組別。沒有 v 時是研究者測試模式。
-const param = new URLSearchParams(location.search).get('v');
+// 受試者連結：?v=1 或 ?v=2，畫面不顯示組別。沒有 v 時是研究者測試模式。&p= 是匿名研究編號。
+const query = new URLSearchParams(location.search), param = query.get('v');
 const LOCKED = ['1', '2'].includes(param) ? param : null;
 const MODES = [['both', '中＋ID'], ['zh', '中文'], ['id', 'Indonesia']];
-
-class Guard extends Component {
-  state = {};
-  static getDerivedStateFromError() { return { bad: true }; }
-  componentDidCatch(e) { console.error(e); this.props.onFail(); }
-  render() { return this.state.bad ? <p className="nogl"><T zh="這台裝置無法顯示 3D 畫面，仍可用下方按鈕進入各區。" id="Perangkat ini tidak bisa menampilkan 3D. Kamu tetap bisa masuk lewat tombol di bawah." /></p> : this.props.children; }
-}
+const TOUCH = matchMedia('(pointer: coarse)').matches || query.get('touch') === '1';
+const SAVED = {
+  cloud: { zh: '角色已儲存。下次輸入同一個研究編號就能恢復。', id: 'Karakter tersimpan. Masukkan kode penelitian yang sama untuk memulihkannya.' },
+  device: { zh: '角色只存在這台裝置，還沒有存到資料庫。', id: 'Karakter hanya tersimpan di perangkat ini, belum masuk ke basis data.' },
+  tab: { zh: '沒有輸入研究編號，關閉分頁後角色不會保留。', id: 'Tanpa kode penelitian, karakter hilang setelah tab ditutup.' },
+  none: { zh: '這個瀏覽器無法儲存角色。', id: 'Peramban ini tidak bisa menyimpan karakter.' },
+};
 
 export default function App() {
-  const [version, setVersion] = useState(LOCKED || (DEMO ? '2' : null)), [mode, setMode] = useState('both'), [intro, setIntro] = useState(true), [ready, setReady] = useState(false);
+  const [version, setVersion] = useState(LOCKED || (DEMO ? '2' : null)), [mode, setMode] = useState('both'), [stage, setStage] = useState('intro'), [ready, setReady] = useState(false);
   const [zone, setZone] = useState(null), [topic, setTopic] = useState(null), [done, setDone] = useState({}), [rec, setRec] = useState({}), [qs, setQs] = useState([]), [chat, setChat] = useState([]);
+  // 角色資料和實驗版本分開：avatar 不會進入對話請求，version 不會進入角色請求
+  const [code, setCode] = useState(normId(query.get('p'))), [avatar, setAvatar] = useState(null), [busy, setBusy] = useState(false), [walking, setWalking] = useState(true), [near, setNear] = useState(null), [talk, setTalk] = useState(null), [note, setNote] = useState(null), [moved, setMoved] = useState(false);
+  const walk = useRef({ input: { key: [0, 0], joy: [0, 0], run: false }, orbit: { yaw: 0, pitch: 0.22, zoom: 1, spin: 0, to: null, held: false, pitchRange: [0.04, 1.15], zoomRange: [0.45, 1.9], sign: -1 } }).current;
   const log = useRef([]), body = useRef();
-  const track = (type, data = {}) => log.current.push({ at: new Date().toISOString(), type, ...data });
-  const go = (id) => { track(id ? 'enter' : 'map', id ? { zone: id } : {}); setZone(id); };
-  const finish = (id) => { if (!done[id]) { track('done', { zone: id }); setDone((d) => ({ ...d, [id]: true })); } };
+  const intro = stage === 'intro', making = stage === 'creator', codeBad = code !== '' && !validId(code), free = stage === 'world' && !zone && !talk;
+  const track = (type, data = {}) => {
+    log.current.push({ at: new Date().toISOString(), type, ...data });
+    // 角色動作只反映操作狀態，兩個版本相同
+    if (type === 'ask') walk.emote?.('Think', 60); else if (type === 'answer') walk.emote?.('Talk', 3); else if (type === 'answer_failed') walk.calm?.();
+  };
+  const show = (id) => { track(id ? 'enter' : 'map', id ? { zone: id } : {}); setTalk(null); setZone(id); };
+  const go = (id) => { if (id && walking) walk.place?.(id); show(id); };
+  const finish = (id) => { if (!done[id]) { track('done', { zone: id }); setDone((d) => ({ ...d, [id]: true })); if (id !== 'hub') walk.emote?.('Celebrate'); } };
   useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [zone]);
-  useEffect(() => { const f = (e) => { if (e.key === 'Escape' && zone) go(null); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [zone]);
+  useEffect(() => { const f = (e) => { if (e.key !== 'Escape' || making) return; if (zone) go(null); else setTalk(null); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [zone, making, walking]);
+  useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(null), 6000); return () => clearTimeout(t); }, [note]);
+  useEffect(() => { if (!free || moved) return; const t = setInterval(() => { if (walk.speed > 1) setMoved(true); }, 400); return () => clearInterval(t); }, [free, moved, walk]);
+
+  const interact = useCallback(() => {
+    if (!near) return;
+    track('interact', { spot: near.id });
+    if (near.type === 'sit') walk.sit(near.seat);
+    else if (near.type === 'npc') { setTalk({ npc: near.npc, n: 0 }); }
+    else if (near.type === 'luna') show('hub');
+    else if (near.type === 'topic') { setTopic(TOPICS[near.topic].id); show('village'); }
+    else show(near.zone);
+  }, [near]);
+  useKeys(walk.input, free && walking, interact);
+
+  const enter = async () => {
+    setBusy(true);
+    const saved = await loadAvatar(code);
+    setBusy(false); track('start', { mode });
+    if (saved) { setAvatar(saved); setStage('world'); go('plaza'); } else setStage('creator');
+  };
+  const keep = async (config) => {
+    const first = !avatar, where = await saveAvatar(code, config);
+    setAvatar(config); setNote(SAVED[where]); track('avatar_saved', { where }); setStage('world');
+    if (first) go('plaza');
+  };
   const save = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify({ version, events: log.current }, null, 2)], { type: 'application/json' }));
     a.download = 'luna-world-log.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
-  const z = ZONES.find((q) => q.id === zone), Panel = zone && PANELS[zone], count = Object.keys(done).length;
+  const z = ZONES.find((q) => q.id === zone), Panel = zone && PANELS[zone], count = Object.keys(done).length, npc = talk && NPC[talk.npc], line = npc?.lines[talk.n];
 
   return (
     <Lang.Provider value={mode}>
-      <div className={`app${zone ? ' in-zone' : ''}${intro ? ' in-intro' : ''}`}>
-        <div className="world"><Guard onFail={() => setReady(true)}><Suspense fallback={null}><World zone={zone} topic={topic} done={done} intro={intro} onReady={() => setReady(true)} onEnter={go} onTopic={(t) => { setTopic(t); if (zone !== 'village') go('village'); }} /></Suspense></Guard></div>
+      <div className={`app${zone ? ' in-zone' : ''}${intro ? ' in-intro' : ''}${making ? ' in-maker' : ''}${walking ? ' walking' : ''}`}>
+        <div className="world" inert={making}><Guard onFail={() => { setReady(true); setWalking(false); }}><Suspense fallback={null}><World zone={zone} topic={topic} done={done} intro={intro} paused={making} avatar={avatar} walking={walking} walk={walk} active={free && walking} talk={talk?.npc} onNear={setNear} onReady={() => setReady(true)} onEnter={go} onTopic={(t) => { setTopic(t); if (zone !== 'village') go('village'); }} /></Suspense></Guard></div>
         {!ready && <p className="loading"><T zh="正在搭建 Luna World…" id="Menyiapkan Luna World…" /></p>}
 
         <header>
@@ -44,26 +84,46 @@ export default function App() {
           <div className="seg" role="group" aria-label="語言 / Bahasa">{MODES.map(([m, label]) => <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{label}</button>)}</div>
         </header>
 
-        {intro ? (
+        {intro && (
           <main className="intro">
             <h1>Luna World</h1>
             <p><T zh="和 Luna 一起認識女性健康、整理看診資訊。" id="Kenali kesehatan perempuan dan siapkan informasi untuk periksa bersama Luna." /></p>
             {!LOCKED && <fieldset><legend>測試模式：選擇 Luna 的版本（受試者不會看到）</legend>{[['1', '版本 1：A 組，自主支持'], ['2', '版本 2：B 組，情感支持']].map(([v, label]) => <label key={v}><input type="radio" name="v" checked={version === v} onChange={() => setVersion(v)} />{label}</label>)}</fieldset>}
-            <button className="btn main big" disabled={!version} onClick={() => { track('start', { mode }); setIntro(false); go('plaza'); }}><T zh="進入樂園" id="Masuk" /></button>
+            <label className="code"><T zh="研究編號（由研究人員提供，沒有可留空）" id="Kode penelitian (dari peneliti, boleh kosong)" /><input value={code} maxLength={24} autoComplete="off" autoCapitalize="characters" spellCheck="false" placeholder="P001" aria-invalid={codeBad} onChange={(e) => setCode(normId(e.target.value))} />{codeBad && <span className="bad"><T zh="編號是 3 到 24 個英文字母或數字，不要輸入姓名、電話或證件號碼。" id="Kode terdiri dari 3–24 huruf atau angka. Jangan isi nama, nomor telepon, atau nomor identitas." /></span>}</label>
+            <button className="btn main big" disabled={!version || codeBad || busy} onClick={enter}><T zh="進入樂園" id="Masuk" /></button>
           </main>
-        ) : (
+        )}
+        {making && <Guard text={{ zh: '無法開啟角色創建。', id: 'Pembuatan karakter tidak bisa dibuka.' }} onFail={() => setStage('world')}><Suspense fallback={<p className="loading"><T zh="讀取中…" id="Memuat…" /></p>}><Creator initial={avatar} onDone={keep} onCancel={avatar ? () => setStage('world') : null} /></Suspense></Guard>}
+
+        {stage === 'world' && (
           <nav aria-label="區域 / Area">
             {ZONES.map((q) => <button key={q.id} style={{ '--c': q.color }} aria-current={zone === q.id} onClick={() => go(zone === q.id ? null : q.id)}><i>{done[q.id] ? '✓' : q.no}</i><span className="long"><T zh={q.zh} id={q.idn} /></span><span className="short"><T zh={q.sz} id={q.si} /></span></button>)}
           </nav>
         )}
 
-        {Panel && (
+        {stage === 'world' && Panel && (
           <aside className={`panel p-${zone}`} style={{ '--c': z.color }} aria-label={z.en}>
-            <div className="head"><div><h2>{z.en}</h2><T zh={z.zh} id={z.idn} /></div><button className="close" onClick={() => go(null)}><T zh="回地圖" id="Peta" /></button></div>
+            <div className="head"><div><h2>{z.en}</h2><T zh={z.zh} id={z.idn} /></div><button className="close" onClick={() => go(null)}>{walking ? <T zh="回樂園" id="Kembali" /> : <T zh="回地圖" id="Peta" />}</button></div>
             <div className="body" ref={body}><Panel key={zone} {...{ version, topic, setTopic, rec, setRec, qs, setQs, chat, setChat, finish, go, track }} /></div>
           </aside>
         )}
-        {!intro && !zone && <p className="progress"><T zh={`已完成 ${count}／5 區`} id={`${count} dari 5 area selesai`} />{!LOCKED && !DEMO && <button className="link" onClick={save}>下載操作紀錄</button>}</p>}
+
+        {stage === 'world' && !zone && (
+          <div className="progress"><T zh={`已完成 ${count}／5 區`} id={`${count} dari 5 area selesai`} />{!LOCKED && !DEMO && <button className="link" onClick={save}>下載操作紀錄</button>}
+            <div className="tools"><button onClick={() => { setTalk(null); setWalking(!walking); }}>{walking ? <T zh="看地圖" id="Peta" /> : <T zh="回到角色" id="Ke karakter" />}</button><button onClick={() => { setTalk(null); setStage('creator'); }}><T zh="修改角色" id="Ubah karakter" /></button></div></div>
+        )}
+        {free && walking && (
+          <>
+            {!moved && !near && <p className="hint">{TOUCH ? <T zh="用左下角搖桿移動，推到底會跑步。在畫面上滑動可以轉動視角。" id="Gerakkan tuas kiri bawah, dorong penuh untuk lari. Geser layar untuk memutar pandangan." /> : <T zh="用 WASD 或方向鍵移動，按住 Shift 跑步。拖曳滑鼠轉動視角。" id="Pakai WASD atau tombol panah, tahan Shift untuk lari. Seret tetikus untuk memutar pandangan." />}</p>}
+            {near && <button className="act" onClick={interact}>{!TOUCH && <kbd>E</kbd>}<T {...promptOf(near)} /></button>}
+            {TOUCH && <Stick input={walk.input} />}<Emotes walk={walk} />
+          </>
+        )}
+        {line && (
+          <section className="say" role="dialog" aria-label={npc.name}><b>{npc.name}</b><p aria-live="polite"><T zh={line.zh} id={line.id} /></p>
+            <div className="row"><button className="btn" onClick={() => setTalk(null)}><T zh="結束" id="Selesai" /></button>{talk.n < npc.lines.length - 1 && <button className="btn main" autoFocus onClick={() => setTalk({ ...talk, n: talk.n + 1 })}><T zh="繼續" id="Lanjut" /></button>}</div></section>
+        )}
+        {note && stage === 'world' && <p className="note" role="status"><T {...note} /></p>}
       </div>
     </Lang.Provider>
   );

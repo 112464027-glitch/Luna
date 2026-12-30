@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BOARD } from './layout.js';
 import { C, Kit, ball, box, cone, crescent, cyl, dome, extrude, heart, roof, torus } from './kit.js';
 
 const H = Math.PI / 2;
@@ -44,6 +45,8 @@ export function plaza() {
   }
   k.add(torus(2.6, 0.28, Math.PI, 28), C.pink, [0, 2.35, -2.5], [0, 0, 0], [0.86, 0.72, 1]).add(torus(2.6, 0.14, Math.PI, 28), C.yellow, [0, 2.6, -2.42], [0, 0, 0], [0.88, 0.78, 1]);
   k.add(extrude(crescent(0.62), 0.22), C.yellow, [0.05, 5.05, -2.45], [0, 0, -0.35]);
+  // 資訊牌
+  { const [x, z, ry] = BOARD, at = (dx, y, dz) => [x + dx * Math.cos(ry) + dz * Math.sin(ry), y, z - dx * Math.sin(ry) + dz * Math.cos(ry)]; for (const s of [-0.42, 0.42]) k.add(cyl(0.045, 0.05, 1.1, 8), C.woodDark, at(s, 0.6, -0.03)); k.add(box(1.15, 0.72, 0.09, 0.05), C.wood, at(0, 0.98, 0), [0, ry, 0]).add(box(1.0, 0.57, 0.05, 0.03), C.cream, at(0, 0.98, 0.04), [0, ry, 0]).add(extrude(crescent(0.12), 0.03, 0.01), C.yellow, at(-0.3, 1.1, 0.085), [0, ry, -0.35]); for (const [dx, y, w] of [[0.1, 1.13, 0.5], [0, 0.96, 0.75], [-0.06, 0.82, 0.62]]) k.add(box(w, 0.055, 0.02, 0.008), C.lilac, at(dx, y, 0.07), [0, ry, 0]); }
   // Luna 的小舞台
   k.add(cyl(1.25, 1.4, 0.34, 28), C.pink, [0, 0.27, 0.9]).add(cyl(1.1, 1.1, 0.12, 28), C.white, [0, 0.48, 0.9]);
   return k.build();

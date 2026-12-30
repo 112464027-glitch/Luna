@@ -10,7 +10,7 @@ const P = ({ zh, id, className }) => <p className={className}><T zh={zh} id={id}
 function Plaza({ finish, go }) {
   return (
     <>
-      <P className="lead" zh="Luna World 有五個區域。點地圖上的建築物或下方的按鈕，就能進入。" id="Luna World punya lima area. Ketuk bangunan di peta atau tombol di bawah untuk masuk." />
+      <P className="lead" zh="Luna World 有五個區域。走到建築物旁邊，或點下方的按鈕，就能進入。" id="Luna World punya lima area. Jalan ke dekat bangunan atau ketuk tombol di bawah untuk masuk." />
       <section className="card scenario"><h3><T zh="今天的情境" id="Situasi hari ini" /></h3><P zh={SCENARIO.zh} id={SCENARIO.id} />
         <P className="small" zh="請依照這個情境作答，不需要填寫自己的健康狀況。" id="Jawablah sesuai situasi ini. Tidak perlu mengisi kondisi kesehatanmu sendiri." /></section>
       <ol className="route">{ZONES.slice(1).map((z) => <li key={z.id}><button onClick={() => go(z.id)} style={{ '--c': z.color }}><i>{z.no}</i><T zh={z.zh} id={z.idn} /></button></li>)}</ol>
@@ -34,7 +34,7 @@ function Village({ topic, setTopic, finish, go, track }) {
   useEffect(() => { if (state.entries) { track('read_topic', { topic: state.id }); finish('village'); } }, [state]);
   return (
     <>
-      <P className="lead" zh="每間房子是一個主題。點房子或下方的主題，閱讀內容。" id="Setiap rumah berisi satu topik. Ketuk rumah atau topik di bawah untuk membaca." />
+      <P className="lead" zh="每間房子是一個主題。走到房子門口，或點下方的主題，閱讀內容。" id="Setiap rumah berisi satu topik. Jalan ke depan pintu rumah atau ketuk topik di bawah untuk membaca." />
       <div className="chips">{TOPICS.map((q) => <button key={q.id} aria-pressed={q.id === topic} onClick={() => setTopic(q.id)}><T zh={q.zh} id={q.idn} /></button>)}</div>
       {t && !state.entries && !state.error && <P className="small" zh="讀取中…" id="Memuat…" />}
       {state.error && <div className="card warn"><P zh="目前讀不到知識庫。" id="Basis pengetahuan belum bisa dibuka." /><Btn zh="再試一次" id="Coba lagi" onClick={load} /></div>}

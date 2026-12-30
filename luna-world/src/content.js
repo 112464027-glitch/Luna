@@ -1,3 +1,4 @@
+import { CLOTH, DEFAULT, HAIR, SKIN } from './avatar/options.js';
 // 五個區域的文字。兩個版本共用，刻意維持中性，不帶自主支持或情緒支持語氣。
 // 印尼文為初稿，需由印尼語讀者確認。
 export const ZONES = [
@@ -57,4 +58,30 @@ export function visitCard(rec) {
   if (rec.discharge?.length) { const no = rec.discharge[0] === 'same'; zh.push(no ? '分泌物沒有變化。' : `分泌物${names('discharge', 'zh').join('、')}。`); id.push(no ? 'Keputihan tidak berubah.' : `Keputihan: ${names('discharge', 'id').join(', ')}.`); }
   if (rec.other?.length) { const no = rec.other[0] === 'no'; zh.push(no ? '沒有其他不舒服。' : `另外有：${names('other', 'zh').join('、')}。`); id.push(no ? 'Tidak ada keluhan lain.' : `Keluhan lain: ${names('other', 'id').join(', ')}.`); }
   return { zh: zh.join(''), id: id.join(' ') };
+}
+
+// ── 3D 世界的互動文字。NPC 只說明場地與操作，不談健康內容，也不帶支持性語氣，避免影響實驗語氣。──
+const look = (appearance, clothing, type) => ({ profile: { name: '', age: 30, preferred: '' }, appearance: { ...DEFAULT.appearance, ...appearance }, clothing: { ...DEFAULT.clothing, ...clothing }, personality: { type } });
+export const NPC = {
+  sari: { name: 'Sari', look: look({ hair: 'hijab', hijabColor: CLOTH[8], skin: SKIN[3], face: 'oval' }, { dress: 'gamis', dressColor: CLOTH[1], shoes: 'flats' }, 'cheerful'), lines: [
+    { zh: '這裡是歡迎廣場。資訊牌上有今天的情境。', id: 'Ini Plaza Selamat Datang. Situasi hari ini ada di papan informasi.' },
+    { zh: '往左是知識村，往右是探索站。溝通中心和 Luna AI 對話中心在後方。', id: 'Ke kiri ada Desa Pengetahuan, ke kanan ada Stasiun Gejala. Pusat Komunikasi dan Pusat Obrolan Luna AI ada di belakang.' }] },
+  dewi: { name: 'Dewi', look: look({ hair: 'braids', hairColor: HAIR[1], skin: SKIN[4], eyes: 'almond' }, { top: 'tunic', topColor: CLOTH[2], bottom: 'wide', bottomColor: CLOTH[11], shoes: 'sandals', shoesColor: CLOTH[10] }, 'gentle'), lines: [
+    { zh: '這裡是健康知識村，每間房子是一個主題。', id: 'Ini Desa Pengetahuan Kesehatan. Setiap rumah berisi satu topik.' },
+    { zh: '走到房子門口，就可以查看資訊。', id: 'Jalan ke depan pintu rumah untuk melihat informasinya.' }] },
+  tomo: { name: 'Tomo', look: look({ gender: 'masculine', hair: 'short', skin: SKIN[3], face: 'square', body: 'broad' }, { top: 'blouse', topColor: CLOTH[7], bottom: 'jeans', bottomColor: CLOTH[11], shoes: 'boots', shoesColor: CLOTH[11], hat: 'cap', hatColor: CLOTH[7] }, 'calm'), lines: [
+    { zh: '這裡是症狀探索站，總共有四站。', id: 'Ini Stasiun Penjelajahan Gejala. Ada empat perhentian.' },
+    { zh: '記錄的內容可以帶到醫病溝通中心使用。', id: 'Catatannya bisa dipakai di Pusat Komunikasi Medis.' }] },
+  mei: { name: 'Mei', look: look({ hair: 'bun', skin: SKIN[1], face: 'heart', eyes: 'gentle' }, { top: 'cardigan', topColor: CLOTH[4], bottom: 'longskirt', bottomColor: CLOTH[6], shoes: 'flats', shoesColor: CLOTH[3], glasses: 'round' }, 'gentle'), lines: [
+    { zh: '這裡是醫病溝通中心，可以整理看診小卡。', id: 'Ini Pusat Komunikasi Medis. Di sini kamu bisa menyusun kartu periksa.' },
+    { zh: 'Luna AI 對話中心在左邊的山丘上。', id: 'Pusat Obrolan Luna AI ada di bukit sebelah kiri.' }] },
+};
+export const VERBS = {
+  luna: { zh: '和 Luna 說話', id: 'Bicara dengan Luna' }, enter: { zh: '進入建築', id: 'Masuk ke gedung' }, explore: { zh: '探索區域', id: 'Jelajahi area' }, info: { zh: '查看資訊', id: 'Lihat informasi' }, sit: { zh: '坐下', id: 'Duduk' },
+};
+export function promptOf(s) {
+  if (s.type === 'npc') return { zh: `和 ${NPC[s.npc].name} 說話`, id: `Bicara dengan ${NPC[s.npc].name}` };
+  if (s.type === 'luna' || s.type === 'sit') return VERBS[s.type];
+  const v = VERBS[s.verb], t = s.type === 'topic' ? TOPICS[s.topic] : ZONES.find((z) => z.id === s.zone);
+  return { zh: `${v.zh}：${t.zh}`, id: `${v.id}: ${t.idn}` };
 }

@@ -4,26 +4,18 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, PerformanceMonitor } from '@react-three/drei';
 import { C, Kit, ball, mat, rng } from './kit.js';
 import * as M from './models.js';
+import { BRIDGE, HILLS, HOUSES, PLACES, POND } from './layout.js';
+import { edge } from './physics.js';
+import { Walk } from './Walk.jsx';
 import { TOPICS, ZONES } from '../content.js';
 import { T } from '../lang.jsx';
 
-export const PLACES = {
-  plaza: { at: [0, 9.6], size: 5.2, top: 5.4 }, village: { at: [-11.5, 1.6], size: 6, top: 3.4 }, station: { at: [11.6, 1.4], size: 5.6, top: 4.9 },
-  clinic: { at: [8.6, -11], size: 5.4, top: 5.1 }, hub: { at: [-8.4, -11.4], size: 5.6, top: 7.2 },
-};
-const HOUSES = [[-3.3, -2.6, 0.3], [0, -3.7, 0], [3.3, -2.6, -0.3], [-3.6, 1.2, 0.5], [3.6, 1.2, -0.5], [-2.1, 4.3, 0.5]];
 const PATHS = [
   [[0, 17], [0, 12], [0, 9.6], [0.4, 5.5], [0, 2.4]], [[0, 1.5], [-3.5, 2.6], [-7.5, 2.4], [-11.5, 3]], [[0, 1.5], [4, 2.8], [8, 4.4], [11.6, 3.6]],
   [[-1, -2], [-3, -4.4], [-6, -5.4], [-8.4, -7]], [[1, -2], [3.4, -4.6], [6.6, -6], [8.6, -8]], [[-8.4, -7.6], [-3, -9.6], [3, -9.6], [8.6, -8]],
 ];
-const POND = [-7.6, 12.2, 3.1, 2];
 const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const edge = (t, k = 1) => {
-  const w = 1 + 0.045 * Math.sin(3 * t + 0.6) + 0.035 * Math.sin(5 * t + 2) + 0.02 * Math.sin(9 * t);
-  const c = Math.cos(t), s = Math.sin(t), p = 2 / 2.7;
-  return [Math.sign(c) * Math.abs(c) ** p * 19.6 * w * k, Math.sign(s) * Math.abs(s) ** p * 18.6 * w * k - 1];
-};
 const blob = (k) => new THREE.Shape(Array.from({ length: 96 }, (_, i) => new THREE.Vector2(...edge((i / 96) * Math.PI * 2, k))));
 
 function ground() {
@@ -36,7 +28,7 @@ function ground() {
   const r = rng(11);
   for (let i = 0; i < 16; i++) k.add(new THREE.CircleGeometry(1.2 + r() * 2, 24), '#9ddb5b', [(r() - 0.5) * 30, 0.012 + i * 0.0006, (r() - 0.5) * 27 - 1], [-Math.PI / 2, 0, r() * 3], [1.5, 1, 1]);
   // 後方與兩側的山丘
-  for (const [x, z, s, h, c] of [[-16.2, -8.5, 3.2, 1.5, '#7cc64b'], [-1, -16.6, 4.6, 1.2, '#86cc4e'], [15.8, -7.4, 3, 1.7, '#7cc64b'], [-14.8, -14.4, 3.4, 2, '#6fbb45'], [14.4, -15.2, 3, 1.6, '#6fbb45'], [16.6, 9.5, 2.4, 0.9, '#86cc4e'], [-16.8, 8.5, 2.2, 0.9, '#7cc64b']]) k.add(ball(1, 28, 14), c, [x, -0.05, z], [0, 0, 0], [s, h, s * 0.85]);
+  for (const [x, z, s, h, c] of HILLS) k.add(ball(1, 28, 14), c, [x, -0.05, z], [0, 0, 0], [s, h, s * 0.85]);
   PATHS.forEach((pts, n) => {
     const curve = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)));
     for (const [w, c, y] of [[1.05, C.pathEdge, 0.035], [0.86, C.path, 0.055]]) {
@@ -120,13 +112,13 @@ export function Luna({ wave = true, ...props }) {
   );
 }
 
-function Zone({ id, active, onEnter, done, children }) {
+function Zone({ id, active, walking, onEnter, done, children }) {
   const p = PLACES[id], ref = useRef(), [hot, setHot] = useState(false), z = ZONES.find((q) => q.id === id);
   useFrame((_, dt) => { const s = THREE.MathUtils.damp(ref.current.scale.y, hot && !active ? 1.045 : 1, 10, dt); ref.current.scale.setScalar(s); });
   useEffect(() => { document.body.style.cursor = hot && !active ? 'pointer' : ''; return () => { document.body.style.cursor = ''; }; }, [hot, active]);
   return (
     <group position={[p.at[0], 0, p.at[1]]}>
-      <group ref={ref} onClick={(e) => { e.stopPropagation(); if (e.delta < 8 && !active) onEnter(id); }} onPointerOver={(e) => { e.stopPropagation(); setHot(true); }} onPointerOut={() => setHot(false)}>
+      <group ref={ref} onClick={(e) => { e.stopPropagation(); if (e.delta < 8 && !active && !walking) onEnter(id); }} onPointerOver={(e) => { e.stopPropagation(); if (!walking) setHot(true); }} onPointerOut={() => setHot(false)}>
         {children}
         <mesh position={[0, 1.6, 0]} visible={false}><cylinderGeometry args={[p.size * 0.85, p.size * 0.85, 3.4, 12]} /></mesh>
       </group>
@@ -152,11 +144,15 @@ function House({ i, topic, open, onTopic, showLabel }) {
   );
 }
 
-function Train() {
+function Train({ walk }) {
   const cars = useMemo(() => [M.trainCar(true), M.trainCar(false), M.trainCar(false)], []), refs = useRef([]);
   const [rx, rz, cz] = M.TRACK;
-  useFrame(({ clock }) => {
-    const base = (reduced ? 1.4 : clock.elapsedTime * 0.35);
+  const at = useRef(1.4);
+  useFrame((_, dt) => {
+    // 角色站在車廂旁邊時停車，不會穿過角色
+    const x = walk.x - PLACES.station.at[0], y = walk.z - PLACES.station.at[1], wait = walk.on && refs.current.some((m) => m && Math.hypot(m.position.x - x, m.position.z - y) < 1.15);
+    if (!reduced && !wait) at.current += Math.min(dt, 0.05) * 0.35;
+    const base = at.current;
     refs.current.forEach((m, i) => {
       if (!m) return;
       const t = base - i * 0.42, dx = -Math.sin(t) * rx, dz = Math.cos(t) * rz;
@@ -188,7 +184,7 @@ function Rides() {
       </group>
       <Mesh geo={g.cups} position={[-12.6, 0, 9.2]} ref={cups} />
       <Mesh geo={g.tent} position={[10.6, 0, 11.2]} rotation={[0, -0.3, 0]} />
-      <Mesh geo={g.bridge} position={[POND[0], 0, POND[1]]} rotation={[0, 0.35, 0]} scale={1.5} />
+      <Mesh geo={g.bridge} position={[POND[0], 0, POND[1]]} rotation={[0, BRIDGE.ry, 0]} scale={BRIDGE.scale} />
       <Mesh geo={g.b1} position={[-15.6, 7.4, -5]} ref={b1} /><Mesh geo={g.b2} position={[16.4, 8.6, -7]} ref={b2} />
       <group ref={clouds}>{[[-19, 5.5, -17, 1.5], [18.5, 5, -18, 1.7], [23, 4, 4, 1.2], [-23, 4, 6, 1.3]].map(([x, y, z, s], i) => <mesh key={i} geometry={g.cloud} material={mat} position={[x, y, z]} scale={s} />)}</group>
     </>
@@ -240,20 +236,21 @@ function Sun({ small }) {
     shadow-camera-left={-26} shadow-camera-right={26} shadow-camera-top={24} shadow-camera-bottom={-24} shadow-camera-near={1} shadow-camera-far={70} />;
 }
 
-export default function World({ zone, topic, onEnter, onTopic, done, intro, onReady }) {
+export default function World({ zone, topic, onEnter, onTopic, done, intro, onReady, avatar, walking, walk, paused, talk, active, onNear }) {
   const small = window.innerWidth < 820;
   const [dpr, setDpr] = useState(Math.min(window.devicePixelRatio, small ? 1.75 : 2));
   const g = useMemo(() => ({ ground: ground(), plaza: M.plaza(), vbase: M.villageBase(), station: M.station(), clinic: M.clinic(), hub: M.hub(), moon: M.moon(), ring: M.ring(), trees: M.treeKinds(), flowers: [C.pink, C.white, C.orange, C.purple].map(M.flower), ...{ s: scatter() } }), []);
   const [awake, setAwake] = useState(true);
   useEffect(() => { const f = () => setAwake(!document.hidden); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
-  const z = (id) => ({ id, active: intro ? 'intro' : zone, onEnter, done: done[id] });
+  const on = Boolean(walking && avatar && !intro); walk.on = on;
+  const z = (id) => ({ id, active: intro || paused ? 'intro' : zone, walking: on, onEnter, done: done[id] });
   return (
-    <Canvas flat shadows={{ type: THREE.PCFShadowMap }} dpr={dpr} frameloop={awake ? 'always' : 'never'} camera={{ fov: 26, near: 5, far: 260 }} gl={{ antialias: true, powerPreference: 'high-performance' }} onCreated={({ gl }) => { window.__luna = gl; onReady?.(); }}>
+    <Canvas flat shadows={{ type: THREE.PCFShadowMap }} dpr={dpr} frameloop={awake && !paused ? 'always' : 'never'} camera={{ fov: 26, near: 5, far: 260 }} gl={{ antialias: true, powerPreference: 'high-performance' }} onCreated={({ gl }) => { window.__luna = gl; onReady?.(); }}>
       <color attach="background" args={['#6fd6ef']} />
       <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(1, d - 0.4))} flipflops={3} />
       <hemisphereLight args={['#eaf8ff', '#c9b88a', 1.55]} />
       <Sun small={small} />
-      <Rig zone={zone} intro={intro} />
+      {on ? <Walk {...{ avatar, walk, active, talk, onNear }} trees={g.s.trees} panel={Boolean(zone)} /> : <Rig zone={zone} intro={intro} />}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.3, 0]}><planeGeometry args={[400, 400]} /><meshBasicMaterial color="#5fcfec" /></mesh>
       <Shore />
       <Mesh geo={g.ground} castShadow={false} />
@@ -261,8 +258,8 @@ export default function World({ zone, topic, onEnter, onTopic, done, intro, onRe
       {g.flowers.map((t, i) => <Many key={i} geo={t} items={g.s.flowers[i]} />)}
       <Rides />
       <Zone {...z('plaza')}><Mesh geo={g.plaza} /><Luna position={[0, 0.54, 0.9]} scale={1.3} /></Zone>
-      <Zone {...z('village')}><Mesh geo={g.vbase} />{HOUSES.map((_, i) => <House key={i} i={i} topic={topic} open={zone === 'village'} showLabel={zone === 'village'} onTopic={onTopic} />)}</Zone>
-      <Zone {...z('station')}><Mesh geo={g.station} /><Train /></Zone>
+      <Zone {...z('village')}><Mesh geo={g.vbase} />{HOUSES.map((_, i) => <House key={i} i={i} topic={topic} open={zone === 'village'} showLabel={zone === 'village' && !on} onTopic={onTopic} />)}</Zone>
+      <Zone {...z('station')}><Mesh geo={g.station} /><Train walk={walk} /></Zone>
       <Zone {...z('clinic')}><Mesh geo={g.clinic} /></Zone>
       <Zone {...z('hub')}><Mesh geo={g.hub} /><HubTop moon={g.moon} ring={g.ring} /><Luna position={[1.75, 0.96, 2.35]} scale={0.8} /></Zone>
     </Canvas>
