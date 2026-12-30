@@ -4,16 +4,12 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, PerformanceMonitor } from '@react-three/drei';
 import { C, Kit, ball, mat, rng, seeThrough } from './kit.js';
 import * as M from './models.js';
-import { BRIDGE, HILLS, HOUSES, PLACES, POND } from './layout.js';
+import { BRIDGE, HILLS, HOUSES, PATHS, PLACES, POND } from './layout.js';
 import { edge } from './physics.js';
 import { Walk } from './Walk.jsx';
 import { TOPICS, ZONES } from '../content.js';
 import { T } from '../lang.jsx';
 
-const PATHS = [
-  [[0, 17], [0, 12], [0, 9.6], [0.4, 5.5], [0, 2.4]], [[0, 1.5], [-3.5, 2.6], [-7.5, 2.4], [-11.5, 3]], [[0, 1.5], [4, 2.8], [8, 4.4], [11.6, 3.6]],
-  [[-1, -2], [-3, -4.4], [-6, -5.4], [-8.4, -7]], [[1, -2], [3.4, -4.6], [6.6, -6], [8.6, -8]], [[-8.4, -7.6], [-3, -9.6], [3, -9.6], [8.6, -8]],
-];
 const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const blob = (k) => new THREE.Shape(Array.from({ length: 96 }, (_, i) => new THREE.Vector2(...edge((i / 96) * Math.PI * 2, k))));
@@ -237,7 +233,7 @@ function Sun({ small }) {
     shadow-camera-left={-26} shadow-camera-right={26} shadow-camera-top={24} shadow-camera-bottom={-24} shadow-camera-near={1} shadow-camera-far={70} />;
 }
 
-export default function World({ zone, topic, onEnter, onTopic, done, intro, onReady, avatar, walking, walk, paused, talk, active, onNear }) {
+export default function World({ zone, topic, onEnter, onTopic, done, intro, onReady, avatar, walking, walk, paused, talk, active, onNear, target }) {
   const small = window.innerWidth < 820;
   const [dpr, setDpr] = useState(Math.min(window.devicePixelRatio, 1.5));
   const g = useMemo(() => ({ ground: ground(), plaza: M.plaza(), vbase: M.villageBase(), station: M.station(), clinic: M.clinic(), hub: M.hub(), moon: M.moon(), ring: M.ring(), trees: M.treeKinds(), flowers: [C.pink, C.white, C.orange, C.purple].map(M.flower), ...{ s: scatter() } }), []);
@@ -251,7 +247,8 @@ export default function World({ zone, topic, onEnter, onTopic, done, intro, onRe
       <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(0.8, d - 0.25))} flipflops={3} />
       <hemisphereLight args={['#eaf8ff', '#c9b88a', 1.55]} />
       <Sun small={small} />
-      {on ? <Walk {...{ avatar, walk, active, talk, onNear }} trees={g.s.trees} panel={Boolean(zone)} /> : <Rig zone={zone} intro={intro} />}
+      {on ? <Walk {...{ avatar, walk, active, talk, onNear, target }} trees={g.s.trees} panel={Boolean(zone)} /> : <Rig zone={zone} intro={intro} />}
+      {!on && !intro && avatar && !zone && walk.x !== undefined && <Html center position={[walk.x, 1.9, walk.z]} zIndexRange={[30, 20]}><span className="here"><T zh="你在這裡" id="Kamu di sini" /></span></Html>}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.3, 0]}><planeGeometry args={[400, 400]} /><meshBasicMaterial color="#5fcfec" /></mesh>
       <Shore />
       <Mesh geo={g.ground} material={mat} castShadow={false} />

@@ -9,6 +9,7 @@ import { normId, validId } from './avatar/options.js';
 import { loadAvatar, saveAvatar } from './avatar/store.js';
 import { useKeys } from './world/controls.js';
 import { Emotes, Stick } from './world/Pad.jsx';
+import { GuideBar, MiniMap } from './world/MiniMap.jsx';
 const World = lazy(() => import('./world/World.jsx'));
 const Creator = lazy(() => import('./avatar/Creator.jsx'));
 
@@ -30,6 +31,10 @@ export default function App() {
   const [zone, setZone] = useState(null), [topic, setTopic] = useState(null), [done, setDone] = useState({}), [rec, setRec] = useState({}), [qs, setQs] = useState([]), [chat, setChat] = useState([]);
   // 角色資料和實驗版本分開：avatar 不會進入對話請求，version 不會進入角色請求
   const [code, setCode] = useState(normId(query.get('p'))), [avatar, setAvatar] = useState(null), [busy, setBusy] = useState(false), [walking, setWalking] = useState(true), [near, setNear] = useState(null), [talk, setTalk] = useState(null), [note, setNote] = useState(null), [welcome, setWelcome] = useState(''), [problem, setProblem] = useState(null), [moved, setMoved] = useState(false);
+  // 帶路：預設指向下一個還沒去過的區域；兩個版本相同
+  const [seen, setSeen] = useState({}), [goal, setGoal] = useState(null);
+  const target = goal === 'off' ? null : goal || ZONES.find((q) => !seen[q.id])?.id || null;
+  const nextGoal = () => { const id = ZONES[(ZONES.findIndex((q) => q.id === target) + 1) % ZONES.length].id; track('guide', { zone: id }); setGoal(id); };
   const walk = useRef({ input: { key: [0, 0], joy: [0, 0], run: false }, orbit: { yaw: 0, pitch: 0.74, zoom: 1, spin: 0, to: null, held: false, pitchRange: [0.42, 1.25], zoomRange: [0.55, 1.5], sign: -1 } }).current;
   const log = useRef([]), body = useRef();
   const intro = stage === 'intro', making = stage === 'creator', codeBad = !TEST && code !== '' && !validId(code), free = stage === 'world' && !zone && !talk;
@@ -38,7 +43,7 @@ export default function App() {
     // 角色動作只反映操作狀態，兩個版本相同
     if (type === 'ask') walk.emote?.('Think', 60); else if (type === 'answer') walk.emote?.('Talk', 3); else if (type === 'answer_failed') walk.calm?.();
   };
-  const show = (id) => { track(id ? 'enter' : 'map', id ? { zone: id } : {}); setTalk(null); setZone(id); };
+  const show = (id) => { track(id ? 'enter' : 'map', id ? { zone: id } : {}); setTalk(null); setZone(id); if (id) { setSeen((s) => ({ ...s, [id]: true })); setGoal((g) => (g === id ? null : g)); } };
   const go = (id) => { if (id && walking) walk.place?.(id); show(id); };
   const finish = (id) => { if (!done[id]) { track('done', { zone: id }); setDone((d) => ({ ...d, [id]: true })); if (id !== 'hub') walk.emote?.('Celebrate'); } };
   useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [zone]);
@@ -82,7 +87,7 @@ export default function App() {
   return (
     <Lang.Provider value={mode}>
       <div className={`app${zone ? ' in-zone' : ''}${intro ? ' in-intro' : ''}${making ? ' in-maker' : ''}${walking ? ' walking' : ''}`}>
-        <div className="world" inert={making}><Guard onFail={() => { setReady(true); setWalking(false); }}><Suspense fallback={null}><World zone={zone} topic={topic} done={done} intro={intro} paused={making} avatar={avatar} walking={walking} walk={walk} active={free && walking} talk={talk?.npc} onNear={setNear} onReady={() => setReady(true)} onEnter={go} onTopic={(t) => { setTopic(t); if (zone !== 'village') go('village'); }} /></Suspense></Guard></div>
+        <div className="world" inert={making}><Guard onFail={() => { setReady(true); setWalking(false); }}><Suspense fallback={null}><World zone={zone} topic={topic} done={done} intro={intro} paused={making} avatar={avatar} walking={walking} walk={walk} active={free && walking} talk={talk?.npc} target={target} onNear={setNear} onReady={() => setReady(true)} onEnter={go} onTopic={(t) => { setTopic(t); if (zone !== 'village') go('village'); }} /></Suspense></Guard></div>
         {!ready && <p className="loading"><T zh="正在搭建 Luna World…" id="Menyiapkan Luna World…" /></p>}
 
         <header>
@@ -122,6 +127,8 @@ export default function App() {
           <>
             {!moved && !near && <p className="hint">{TOUCH ? <T zh="用左下角搖桿移動，推到底會跑步。在畫面上滑動可以轉動視角。" id="Gerakkan tuas kiri bawah, dorong penuh untuk lari. Geser layar untuk memutar pandangan." /> : <T zh="用 WASD 或方向鍵移動，按住 Shift 跑步。拖曳滑鼠轉動視角。" id="Pakai WASD atau tombol panah, tahan Shift untuk lari. Seret tetikus untuk memutar pandangan." />}</p>}
             {near && <button className="act" onClick={interact}>{!TOUCH && <kbd>E</kbd>}<T {...promptOf(near)} /></button>}
+            <MiniMap walk={walk} target={target} done={done} onOpen={() => { track('overview'); setWalking(false); }} />
+            {(moved || near || !TOUCH) && <GuideBar walk={walk} target={target} onNext={nextGoal} onOff={() => { track('guide', { zone: null }); setGoal('off'); }} onOn={() => { track('guide', { zone: 'on' }); setGoal(ZONES.every((q) => seen[q.id]) ? 'plaza' : null); }} />}
             {TOUCH && <Stick input={walk.input} />}<Emotes walk={walk} />
           </>
         )}
