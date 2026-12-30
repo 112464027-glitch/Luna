@@ -15,10 +15,10 @@ function toPath(x, z) {
   return best;
 }
 
-export function makeGuide(solids, pad = 0.36) {
+export function makeGuide(solids, pad = 0.36, water = wet) {
   const all = [...solids, ...npcSolids], fields = {};
   // 走步道比穿過草地便宜，所以路線會盡量沿著步道
-  const cost = Float32Array.from({ length: N * N }, (_, i) => { const x = px(i), z = pz(i); return !inside(x, z) || wet(x, z) || overlaps(x, z, all, pad) ? 0 : toPath(x, z) < 0.9 || Object.values(PLACES).some((p) => Math.hypot(x - p.at[0], z - p.at[1]) < p.size * 0.8) ? 1 : 1.7; });
+  const cost = Float32Array.from({ length: N * N }, (_, i) => { const x = px(i), z = pz(i); return !inside(x, z) || water(x, z) || overlaps(x, z, all, pad) ? 0 : toPath(x, z) < 0.9 || Object.values(PLACES).some((p) => Math.hypot(x - p.at[0], z - p.at[1]) < p.size * 0.8) ? 1 : 1.7; });
   const field = (id) => {
     if (fields[id]) return fields[id];
     const s = spotOf(id), dist = new Float32Array(N * N).fill(Infinity), next = new Int32Array(N * N).fill(-1), rows = [];

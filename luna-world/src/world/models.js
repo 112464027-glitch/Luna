@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { BOARD } from './layout.js';
 import { C, Kit, ball, box, cone, crescent, cyl, dome, extrude, heart, roof, torus } from './kit.js';
 
 const H = Math.PI / 2;
@@ -45,11 +44,20 @@ export function plaza() {
   }
   k.add(torus(2.6, 0.28, Math.PI, 28), C.pink, [0, 2.35, -2.5], [0, 0, 0], [0.86, 0.72, 1]).add(torus(2.6, 0.14, Math.PI, 28), C.yellow, [0, 2.6, -2.42], [0, 0, 0], [0.88, 0.78, 1]);
   k.add(extrude(crescent(0.62), 0.22), C.yellow, [0.05, 5.05, -2.45], [0, 0, -0.35]);
-  // 資訊牌
-  { const [x, z, ry] = BOARD, at = (dx, y, dz) => [x + dx * Math.cos(ry) + dz * Math.sin(ry), y, z - dx * Math.sin(ry) + dz * Math.cos(ry)]; for (const s of [-0.42, 0.42]) k.add(cyl(0.045, 0.05, 1.1, 8), C.woodDark, at(s, 0.6, -0.03)); k.add(box(1.15, 0.72, 0.09, 0.05), C.wood, at(0, 0.98, 0), [0, ry, 0]).add(box(1.0, 0.57, 0.05, 0.03), C.cream, at(0, 0.98, 0.04), [0, ry, 0]).add(extrude(crescent(0.12), 0.03, 0.01), C.yellow, at(-0.3, 1.1, 0.085), [0, ry, -0.35]); for (const [dx, y, w] of [[0.1, 1.13, 0.5], [0, 0.96, 0.75], [-0.06, 0.82, 0.62]]) k.add(box(w, 0.055, 0.02, 0.008), C.lilac, at(dx, y, 0.07), [0, ry, 0]); }
   // Luna 的小舞台
   k.add(cyl(1.25, 1.4, 0.34, 28), C.pink, [0, 0.27, 0.9]).add(cyl(1.1, 1.1, 0.12, 28), C.white, [0, 0.48, 0.9]);
   return k.build();
+}
+
+// 分區大門：獨立的門框與雙開門，門朝 +z
+export function gate(color) {
+  const k = new Kit();
+  k.add(box(2.1, 0.12, 1.0, 0.05), C.white, [0, 0.06, 0.18]).add(box(1.5, 1.98, 0.1, 0.04), '#fff6e2', [0, 1.05, -0.06]);
+  for (const s of [-1, 1]) {
+    k.add(box(0.24, 2.2, 0.34, 0.08), C.white, [s * 0.82, 1.15, 0]).add(ball(0.17), C.yellow, [s * 0.82, 2.72, 0]);
+    k.add(box(0.66, 1.86, 0.12, 0.05), color, [s * 0.345, 1.03, 0.04]).add(box(0.44, 0.66, 0.05, 0.05), '#fff6e2', [s * 0.345, 1.45, 0.1]).add(box(0.44, 0.56, 0.05, 0.05), '#fff6e2', [s * 0.345, 0.62, 0.1]).add(ball(0.07, 12, 8), C.yellow, [s * 0.08, 1.02, 0.15]);
+  }
+  return k.add(box(2.1, 0.4, 0.46, 0.12), color, [0, 2.38, 0]).add(extrude(crescent(0.26), 0.12, 0.03), C.yellow, [0.02, 2.88, -0.05], [0, 0, -0.35]).build();
 }
 
 export function house(i) {
@@ -74,7 +82,7 @@ export function villageBase() {
   k.add(cyl(1.0, 1.05, 0.3, 20), C.stone, [0, 0.15, 0.5]).add(cyl(0.82, 0.82, 0.06, 20), C.water, [0, 0.3, 0.5]);
   for (const s of [-1, 1]) k.add(cyl(0.06, 0.06, 1.3, 8), C.wood, [s * 0.85, 0.8, 0.5]);
   k.add(roof(1.7, 0.6, 1.0), C.coral, [0, 1.4, 0.5]);
-  lamp(k, -1.6, 2.2); lamp(k, 1.6, 2.2);
+  lamp(k, -1.7, 2.7); lamp(k, 2.7, -0.7);
   bench(k, 0, -1.3);
   return k.build();
 }

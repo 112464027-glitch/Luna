@@ -6,7 +6,7 @@ import { Avatar } from '../avatar/Avatar.jsx';
 import { ONE_SHOT, SEAT } from '../avatar/clips.js';
 import { callName } from '../avatar/options.js';
 import { usePointerOrbit } from './controls.js';
-import { ENTRY, NPCS, PLACES, SPOTS, START, ground, npcSolids, solids, wet } from './layout.js';
+import { ENTRY, NPCS, PLACES, SPOTS, START, ground, npcSolids, pool, solids, wet } from './layout.js';
 import { CAR, DRIVE, RUN, WALK, circle, inside as onIsland, overlaps, step } from './physics.js';
 import { WHEELS, WHEEL_R, carBody, carWheel } from './car.js';
 import { mat } from './kit.js';
@@ -52,14 +52,14 @@ export function Walk({ avatar, walk, trees, active, inside, talk, onNear, target
   const car = useRef(), wheels = useRef([]), cg = useMemo(() => ({ body: carBody(), wheel: carWheel() }), []);
   walk.car ||= { x: START[0] + 1.7, z: START[1] + 0.3, yaw: Math.PI };
   // 走路時，停著的車也是障礙物
-  const land = () => (walk.driving ? world : (st.parked ||= { ...world, solids: [...world.solids, circle(walk.car.x, walk.car.z, 0.6, 0.8)] }));
+  const land = () => (walk.driving ? (st.road ||= { ...world, wet: pool }) : (st.parked ||= { ...world, solids: [...world.solids, circle(walk.car.x, walk.car.z, 0.6, 0.8)] }));
   usePointerOrbit(gl.domElement, orbit);
   useEffect(() => {
     walk.solids = world.solids;
     // 從按鈕或地圖進入某區：人已經在附近就不移動
     walk.place = (id) => { const p = PLACES[id]; if (Math.hypot(walk.x - p.at[0], walk.z - p.at[1]) < p.size * 1.05) return; [walk.x, walk.z] = walk.driving ? free(...ENTRY[id], CAR) : ENTRY[id]; walk.yaw = Math.PI; orbit.yaw = 0; st.sit = null; st.y = null; st.cy = null; st.lx = st.lz = 0; };
     walk.reset = () => { orbit.to = 0; };
-    const free = (x, z, rad) => { for (let r = 0; r < 4; r += 0.2) for (let a = 0; a < 6.28; a += r ? 0.4 : 7) { const p = [x + Math.sin(a) * r, z + Math.cos(a) * r]; if (onIsland(...p) && !wet(...p) && !overlaps(...p, world.solids, rad)) return p; } return [x, z]; };
+    const free = (x, z, rad) => { for (let r = 0; r < 4; r += 0.2) for (let a = 0; a < 6.28; a += r ? 0.4 : 7) { const p = [x + Math.sin(a) * r, z + Math.cos(a) * r]; if (onIsland(...p) && !(rad === CAR ? pool : wet)(...p) && !overlaps(...p, world.solids, rad)) return p; } return [x, z]; };
     // 上車：離車子遠時，車會開到身邊；下車：站到車旁
     walk.drive = (on) => {
       if (Boolean(walk.driving) === on || st.dive) return; st.v = 0; st.one = null; st.sit = null; st.parked = null;
@@ -108,7 +108,7 @@ export function Walk({ avatar, walk, trees, active, inside, talk, onNear, target
       } else walk.yaw = turnTo(walk.yaw, Math.atan2(dx, dz), ease(12, dt));
     }
     if (auto) { st.dx = Math.sin(walk.yaw); st.dz = Math.cos(walk.yaw); }
-    if (st.v && st.dx !== undefined && !st.sit) { const ox = walk.x, oz = walk.z; step(walk, st.dx * st.v, st.dz * st.v, dt, land(), auto ? CAR : undefined); if (auto && Math.hypot(walk.x - ox, walk.z - oz) < st.v * dt * 0.5) st.v *= 0.86; }
+    if (st.v && st.dx !== undefined && !st.sit) { const ox = walk.x, oz = walk.z; step(walk, st.dx * st.v, st.dz * st.v, dt, land(), auto ? CAR : undefined); if (auto && Math.hypot(walk.x - ox, walk.z - oz) < st.v * dt * 0.5) st.v *= 0.94; }
     walk.speed = st.v; walk.clip = rig.current?.current;
 
     // 動畫：移動優先，其次是坐下、單次動作、待機

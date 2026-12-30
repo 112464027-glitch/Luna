@@ -8,7 +8,7 @@ import { ground, PLACES, SPOTS } from './layout.js';
 import { TARGETS } from './guide.js';
 
 const MOON = [PLACES.hub.at[0], 6.1, PLACES.hub.at[1]], IDS = Object.keys(TARGETS);
-const spot = (id) => { const s = SPOTS.find((q) => q.id === TARGETS[id]); return [s.x, ground(s.x, s.z) + 3.1, s.z]; };
+const spot = (id) => { const s = SPOTS.find((q) => q.id === TARGETS[id]); return [s.x, ground(s.x, s.z) + 4.3, s.z]; };
 const ease = (r, dt) => 1 - Math.exp(-r * dt), smooth = (t) => t * t * (3 - 2 * t), clamp = (v) => Math.max(0, Math.min(1, v));
 // 鏡頭 [位置, 看向]，霧怪位置與大小
 const SHOT = {
