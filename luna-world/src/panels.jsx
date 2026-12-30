@@ -13,7 +13,7 @@ const Host = ({ who, zh, id }) => <div className="line model"><Face who={NPC[who
 // 每一頁最後都用同一個「下一站」：直接進去，或走路過去
 function Next({ to, go, walkTo, onGo }) {
   const z = ZONES.find((q) => q.id === to);
-  return <section className="next" style={{ '--c': z.color }}><i>{z.no}</i><div className="to"><span className="small"><T zh="下一站" id="Berikutnya" /></span><b><T zh={z.zh} id={z.idn} /></b></div><div className="row">{walkTo && <Btn zh="走路過去" id="Jalan ke sana" onClick={() => { onGo?.(); walkTo(to); }} />}<Btn zh="直接進去" id="Langsung masuk" className="btn main" onClick={() => { onGo?.(); go(to); }} /></div></section>;
+  return <section className="next" style={{ '--c': z.color }}><i>{z.no}</i><div className="to"><span className="small"><T zh="下一站" id="Berikutnya" /></span><b><T zh={z.zh} id={z.idn} /></b></div><div className="row">{walkTo && <><Btn zh="走路過去" id="Jalan ke sana" onClick={() => { onGo?.(); walkTo(to); }} /><Btn zh="開車過去" id="Naik mobil" onClick={() => { onGo?.(); walkTo(to, true); }} /></>}<Btn zh="直接進去" id="Langsung masuk" className="btn main" onClick={() => { onGo?.(); go(to); }} /></div></section>;
 }
 
 function Plaza({ finish, go, walkTo }) {

@@ -1,18 +1,18 @@
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { SPOTS, ground } from './layout.js';
-import { TARGETS, makeGuide } from './guide.js';
+import { ground } from './layout.js';
+import { makeGuide } from './guide.js';
 import { ZONES } from '../content.js';
 
 const COUNT = 9, GAP = 0.95;
 const chevron = (w, t) => { const s = new THREE.Shape(); s.moveTo(0, w); s.lineTo(w, 0); s.lineTo(w, -t); s.lineTo(0, w - t); s.lineTo(-w, -t); s.lineTo(-w, 0); s.closePath(); return new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2); };
 
-// 地上的箭頭與目的地上方的標記。路線寫進 walk.route，小地圖共用
+// 地上的箭頭。路線寫進 walk.route，小地圖共用
 export function Trail({ walk, solids, target }) {
-  const arrows = useRef(), edge = useRef(), mark = useRef(), st = useRef({ at: -1, id: null }).current, o = useMemo(() => new THREE.Object3D(), []);
-  const route = useMemo(() => makeGuide(solids), [solids]), geo = useMemo(() => [chevron(0.27, 0.2), chevron(0.36, 0.3)], []);
-  const color = ZONES.find((z) => z.id === target)?.color || '#fff', spot = SPOTS.find((s) => s.id === TARGETS[target]);
+  const arrows = useRef(), edge = useRef(), st = useRef({ at: -1, id: null }).current, o = useMemo(() => new THREE.Object3D(), []);
+  const guides = useRef({}), route = (...a) => { const k = walk.driving ? 0.54 : 0.36, r = (guides.current[k] ||= makeGuide(solids, k))(...a); return r.points.length || k === 0.36 ? r : (guides.current[0.36] ||= makeGuide(solids))(...a); }, geo = useMemo(() => [chevron(0.27, 0.2), chevron(0.36, 0.3)], []);
+  const color = ZONES.find((z) => z.id === target)?.color || '#fff';
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     if (!target) { walk.route = null; st.id = null; return; }
@@ -29,14 +29,12 @@ export function Trail({ walk, solids, target }) {
       arrows.current.setMatrixAt(n, o.matrix); o.position.y -= 0.012; o.updateMatrix(); edge.current.setMatrixAt(n++, o.matrix);
     }
     for (const m of [arrows.current, edge.current]) { m.count = n; m.instanceMatrix.needsUpdate = true; }
-    mark.current.position.y = ground(spot.x, spot.z) + 3.1 + Math.sin(t * 3) * 0.16; mark.current.rotation.y = t * 1.4;
   });
   if (!target) return null;
   return (
     <>
       <instancedMesh ref={edge} args={[geo[1], null, COUNT]} frustumCulled={false} raycast={() => null}><meshBasicMaterial color="#fff" /></instancedMesh>
       <instancedMesh ref={arrows} args={[geo[0], null, COUNT]} frustumCulled={false} raycast={() => null}><meshBasicMaterial color={color} /></instancedMesh>
-      <group ref={mark} position={[spot.x, 3, spot.z]}><mesh rotation={[Math.PI, 0, 0]} raycast={() => null}><coneGeometry args={[0.36, 0.7, 4]} /><meshBasicMaterial color={color} /></mesh><mesh rotation={[Math.PI, 0, 0]} scale={1.16} position={[0, 0.02, 0]} raycast={() => null}><coneGeometry args={[0.36, 0.7, 4]} /><meshBasicMaterial color="#fff" side={THREE.BackSide} /></mesh></group>
     </>
   );
 }
