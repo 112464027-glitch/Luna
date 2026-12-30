@@ -33,10 +33,11 @@ function Npc({ info, walk, talking }) {
 export function Walk({ avatar, walk, trees, active, panel, talk, onNear }) {
   const { camera, size, gl } = useThree(), body = useRef(), rig = useRef();
   const world = useMemo(() => ({ solids: [...solids(trees), ...npcSolids], wet }), [trees]);
+  // 必須在第一格畫面之前就有位置，否則鏡頭會算出 NaN，整個畫面只剩天空
+  if (!Number.isFinite(walk.x) || !Number.isFinite(walk.z)) Object.assign(walk, { x: START[0], z: START[1], yaw: Math.PI });
   const orbit = walk.orbit, st = useRef({ v: 0, y: null, near: null, until: 0, one: null, sit: null, cy: null, lx: 0, lz: 0, ox: 0, oy: 0 }).current;
   usePointerOrbit(gl.domElement, orbit);
   useEffect(() => {
-    if (walk.x === undefined) Object.assign(walk, { x: START[0], z: START[1], yaw: Math.PI });
     walk.solids = world.solids;
     // 從按鈕或地圖進入某區：人已經在附近就不移動
     walk.place = (id) => { const p = PLACES[id]; if (Math.hypot(walk.x - p.at[0], walk.z - p.at[1]) < p.size * 1.05) return; [walk.x, walk.z] = ENTRY[id]; walk.yaw = Math.PI; orbit.yaw = 0; st.sit = null; st.y = null; st.cy = null; st.lx = st.lz = 0; };
