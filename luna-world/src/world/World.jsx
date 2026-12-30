@@ -8,6 +8,7 @@ import { BRIDGE, HILLS, HOUSES, PATHS, PLACES, POND } from './layout.js';
 import { edge } from './physics.js';
 import { Walk } from './Walk.jsx';
 import { Room } from './Room.jsx';
+import { DARK, Kabut, Shards, Story } from './Story.jsx';
 import { TOPICS, ZONES } from '../content.js';
 import { T } from '../lang.jsx';
 
@@ -148,7 +149,7 @@ function Train({ walk }) {
   const at = useRef(1.4);
   useFrame((_, dt) => {
     // 角色站在車廂旁邊時停車，不會穿過角色
-    const x = walk.x - PLACES.station.at[0], y = walk.z - PLACES.station.at[1], wait = walk.on && refs.current.some((m) => m && Math.hypot(m.position.x - x, m.position.z - y) < 1.15);
+    const x = walk.x - PLACES.station.at[0], y = walk.z - PLACES.station.at[1], wait = walk.on && refs.current.some((m) => m && Math.hypot(m.position.x - x, m.position.z - y) < (walk.driving ? 1.9 : 1.15));
     if (!reduced && !wait) at.current += Math.min(dt, 0.05) * 0.35;
     const base = at.current;
     refs.current.forEach((m, i) => {
@@ -190,7 +191,7 @@ function Rides() {
 }
 
 // 固定斜俯視鏡頭：只平移與拉近，不旋轉
-function Rig({ zone, intro }) {
+function Rig({ zone, intro, off }) {
   const { camera, size, gl } = useThree();
   const st = useRef({ x: 0, z: 0, d: 90, off: 0, pan: [0, 0] }).current;
   const portrait = size.width / size.height < 0.9;
@@ -209,7 +210,7 @@ function Rig({ zone, intro }) {
     return () => { el.removeEventListener('pointerdown', down); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
   }, [gl, zone, portrait, st]);
   useFrame((_, dt) => {
-    if (zone) return;
+    if (zone || off) return;
     const aspect = size.width / size.height, half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), pitch = portrait && !zone ? 0.98 : 0.74, yaw = 0;
     const p = zone && PLACES[zone];
     const side = size.width >= 820 ? 'right' : 'bottom';
@@ -229,30 +230,45 @@ function Rig({ zone, intro }) {
   return null;
 }
 
-function Sun({ small }) {
-  const ref = useRef();
-  return <directionalLight ref={ref} position={[-14, 26, 16]} intensity={2.5} color="#fff3dc" castShadow shadow-mapSize={small ? [1024, 1024] : [2048, 2048]} shadow-bias={-0.0006} shadow-normalBias={0.04}
+function Sun({ small, sun }) {
+  return <directionalLight ref={sun} position={[-14, 26, 16]} intensity={2.5} color="#fff3dc" castShadow shadow-mapSize={small ? [1024, 1024] : [2048, 2048]} shadow-bias={-0.0006} shadow-normalBias={0.04}
     shadow-camera-left={-26} shadow-camera-right={26} shadow-camera-top={24} shadow-camera-bottom={-24} shadow-camera-near={1} shadow-camera-far={70} />;
 }
 
-export default function World({ zone, topic, onEnter, onTopic, done, intro, onReady, avatar, walking, walk, paused, talk, active, onNear, target }) {
+// 天空、海面與燈光：dark 0 是白天，1 是夜晚
+function Sky({ dark, zone, small }) {
+  const { scene } = useThree(), hemi = useRef(), sun = useRef(), sea = useRef(), st = useRef({ d: 0, zone: null }).current;
+  const c = useMemo(() => Object.fromEntries(Object.entries({ sky: ['#6fd6ef', '#3a4a94'], sea: ['#5fcfec', '#3f5aa8'], sun: ['#fff3dc', '#a9b8ff'], hemi: ['#eaf8ff', '#a5b4f5'], soil: ['#c9b88a', '#6d6a98'] }).map(([k, v]) => [k, v.map((q) => new THREE.Color(q))])), []);
+  useFrame((_, dt) => {
+    const goal = zone ? 0 : dark; st.d = st.zone !== zone ? goal : st.d + (goal - st.d) * (1 - Math.exp(-2.4 * Math.min(dt, 0.1))); st.zone = zone;
+    const k = st.d; if (!scene.background?.isColor) scene.background = new THREE.Color();
+    scene.background.lerpColors(...c.sky, k); sea.current.color.lerpColors(...c.sea, k); sun.current.color.lerpColors(...c.sun, k); hemi.current.color.lerpColors(...c.hemi, k); hemi.current.groundColor.lerpColors(...c.soil, k);
+    sun.current.intensity = 2.5 - 1.35 * k; hemi.current.intensity = 1.55 - 0.25 * k; shoreTint.lerpColors(WHITE, NIGHT, k);
+  });
+  return <><hemisphereLight ref={hemi} args={['#eaf8ff', '#c9b88a', 1.55]} /><Sun small={small} sun={sun} /><mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.3, 0]}><planeGeometry args={[400, 400]} /><meshBasicMaterial ref={sea} color="#5fcfec" /></mesh></>;
+}
+const WHITE = new THREE.Color('#fff'), NIGHT = new THREE.Color('#6478c4'), shoreTint = new THREE.Color('#fff'), FOAM = [new THREE.Color('#8fe2f4'), new THREE.Color('#e6fbff')];
+
+export default function World({ zone, topic, onEnter, onTopic, done, intro, onReady, avatar, walking, walk, paused, talk, active, onNear, target, shot, restored }) {
   const small = window.innerWidth < 820;
   const [dpr, setDpr] = useState(Math.min(window.devicePixelRatio, 1.5));
   const g = useMemo(() => ({ ground: ground(), plaza: M.plaza(), vbase: M.villageBase(), station: M.station(), clinic: M.clinic(), hub: M.hub(), moon: M.moon(), ring: M.ring(), trees: M.treeKinds(), flowers: [C.pink, C.white, C.orange, C.purple].map(M.flower), ...{ s: scatter() } }), []);
   const [awake, setAwake] = useState(true);
   useEffect(() => { const f = () => setAwake(!document.hidden); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
-  const on = Boolean(walking && avatar && !intro); walk.on = on;
-  const z = (id) => ({ id, active: intro || paused ? 'intro' : zone, walking: on, walk, onEnter, done: done[id] });
+  const on = Boolean(walking && avatar && !intro && !shot), moon = useRef(1), count = Object.values(done).filter(Boolean).length;
+  // 月光找回越多，天色越亮；室內與開場畫面不變暗
+  const dark = shot ? DARK[shot] || 0 : intro || paused || restored ? 0 : 0.62 * (1 - count / 5);
+  if (!shot) moon.current = intro || restored ? 1 : 0; walk.on = on;
+  const z = (id) => ({ id, active: intro || paused || shot ? 'intro' : zone, walking: on, walk, onEnter, done: done[id] });
   return (
     <Canvas flat shadows={{ type: THREE.PCFShadowMap }} dpr={dpr} frameloop={awake && !paused ? 'always' : 'never'} camera={{ fov: 26, near: 5, far: 260 }} gl={{ antialias: true, powerPreference: 'high-performance' }} onCreated={({ gl }) => { window.__luna = gl; onReady?.(); }}>
-      <color attach="background" args={['#6fd6ef']} />
       <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(0.8, d - 0.25))} flipflops={3} />
-      <hemisphereLight args={['#eaf8ff', '#c9b88a', 1.55]} />
-      <Sun small={small} />
+      <Sky dark={dark} zone={zone} small={small} />
+      {shot && <Story shot={shot} avatar={avatar} moon={moon} />}
+      {!shot && !intro && !zone && !restored && <><Shards done={done} /><Kabut at={[6, 4.5, -30]} size={3.2 - count * 0.35} /></>}
       {zone && !intro && <Room zone={zone} avatar={avatar} walk={walk}>{zone === 'hub' && <group rotation={[0, -0.4, 0]}><Luna scale={0.72} /></group>}</Room>}
-      {on ? <Walk {...{ avatar, walk, active, talk, onNear, target }} trees={g.s.trees} inside={Boolean(zone)} /> : <Rig zone={zone} intro={intro} />}
-      {!on && !intro && avatar && !zone && walk.x !== undefined && <Html center position={[walk.x, 1.9, walk.z]} zIndexRange={[30, 20]}><span className="here"><T zh="你在這裡" id="Kamu di sini" /></span></Html>}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.3, 0]}><planeGeometry args={[400, 400]} /><meshBasicMaterial color="#5fcfec" /></mesh>
+      {on ? <Walk {...{ avatar, walk, active, talk, onNear, target }} trees={g.s.trees} inside={Boolean(zone)} /> : <Rig zone={zone} intro={intro} off={Boolean(shot)} />}
+      {!on && !intro && !shot && avatar && !zone && walk.x !== undefined && <Html center position={[walk.x, 1.9, walk.z]} zIndexRange={[30, 20]}><span className="here"><T zh="你在這裡" id="Kamu di sini" /></span></Html>}
       <Shore />
       <Mesh geo={g.ground} material={mat} castShadow={false} />
       {g.trees.map((t, i) => <Many key={i} geo={t} items={g.s.trees[i]} shadow />)}
@@ -262,17 +278,17 @@ export default function World({ zone, topic, onEnter, onTopic, done, intro, onRe
       <Zone {...z('village')}><Mesh geo={g.vbase} />{HOUSES.map((_, i) => <House key={i} i={i} topic={topic} open={zone === 'village'} showLabel={zone === 'village' && !on} onTopic={onTopic} />)}</Zone>
       <Zone {...z('station')}><Mesh geo={g.station} /><Train walk={walk} /></Zone>
       <Zone {...z('clinic')}><Mesh geo={g.clinic} /></Zone>
-      <Zone {...z('hub')}><Mesh geo={g.hub} /><HubTop moon={g.moon} ring={g.ring} /><Luna position={[1.75, 0.96, 2.35]} scale={0.8} /></Zone>
+      <Zone {...z('hub')}><Mesh geo={g.hub} /><HubTop moon={g.moon} ring={g.ring} lit={moon} /><Luna position={[1.75, 0.96, 2.35]} scale={0.8} /></Zone>
     </Canvas>
   );
 }
-function HubTop({ moon, ring }) {
+function HubTop({ moon, ring, lit }) {
   const a = useRef(), b = useRef();
-  useFrame(({ clock }) => { const t = reduced ? 0 : clock.elapsedTime; a.current.position.y = 6.1 + Math.sin(t) * 0.12; a.current.rotation.y = Math.sin(t * 0.5) * 0.4; b.current.rotation.y = t * 0.5; });
+  useFrame(({ clock }) => { const t = reduced ? 0 : clock.elapsedTime; a.current.position.y = 6.1 + Math.sin(t) * 0.12; a.current.rotation.y = Math.sin(t * 0.5) * 0.4; b.current.rotation.y = t * 0.5; a.current.scale.setScalar(Math.max(0.001, lit.current)); });
   return <><Mesh geo={moon} ref={a} position={[0, 6.1, 0]} /><Mesh geo={ring} ref={b} position={[0, 3.4, 0]} rotation={[0.18, 0, 0.1]} /></>;
 }
 function Shore() {
-  const geos = useMemo(() => [1.17, 1.1].map((k) => new THREE.ShapeGeometry(blob(k))), []), ref = useRef();
-  useFrame(({ clock }) => { if (!reduced) ref.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 0.8) * 0.006); });
-  return <group rotation={[Math.PI / 2, 0, 0]} ref={ref}>{geos.map((g, i) => <mesh key={i} geometry={g} position={[0, 0, 1.28 - i * 0.02]}><meshBasicMaterial color={i ? '#e6fbff' : '#8fe2f4'} side={THREE.DoubleSide} /></mesh>)}</group>;
+  const geos = useMemo(() => [1.17, 1.1].map((k) => new THREE.ShapeGeometry(blob(k))), []), ref = useRef(), mats = useRef([]);
+  useFrame(({ clock }) => { mats.current.forEach((m, i) => m?.color.copy(FOAM[i]).multiply(shoreTint)); if (!reduced) ref.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 0.8) * 0.006); });
+  return <group rotation={[Math.PI / 2, 0, 0]} ref={ref}>{geos.map((g, i) => <mesh key={i} geometry={g} position={[0, 0, 1.28 - i * 0.02]}><meshBasicMaterial ref={(m) => { mats.current[i] = m; }} color={i ? '#e6fbff' : '#8fe2f4'} side={THREE.DoubleSide} /></mesh>)}</group>;
 }

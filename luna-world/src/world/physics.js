@@ -1,6 +1,6 @@
 // 地面高度、碰撞與活動範圍。純計算，不依賴畫面，可以單獨測試。
 export const RADIUS = 0.3;
-export const WALK = 2.7, RUN = 4.8;
+export const WALK = 2.7, RUN = 4.8, DRIVE = 7.6, CAR = 0.52; // CAR：車的半徑
 
 // 島的輪廓（與地形模型同一條曲線）
 export const edge = (t, k = 1) => {
@@ -48,21 +48,21 @@ export function pushOut(p, list, rad = RADIUS) {
 export const overlaps = (x, z, list, rad = RADIUS - 0.02) => { const p = { x, z }; pushOut(p, list, rad); return Math.hypot(p.x - x, p.z - z) > 1e-4; };
 
 // 走一步：先移動，再推出障礙物。每格最多 0.1，快跑也不會穿牆。
-function move(p, sx, sz, world) {
-  const ox = p.x, oz = p.z, stuck = overlaps(ox, oz, world.solids);
+function move(p, sx, sz, world, rad) {
+  const ox = p.x, oz = p.z, stuck = overlaps(ox, oz, world.solids, rad - 0.02);
   p.x += sx; p.z += sz;
   if (world.wet(p.x, p.z) && !world.wet(ox, oz)) { p.x = ox; p.z = oz; return false; }
   const bx = p.x, bz = p.z;
-  for (let k = 0; k < 3; k++) pushOut(p, world.solids);
+  for (let k = 0; k < 3; k++) pushOut(p, world.solids, rad);
   clampToIsland(p);
   if (stuck) return true; // 起點本來就卡住時，只往外推
   // 夾在兩個障礙物之間、或被推進水裡時，退回原位
-  if (overlaps(p.x, p.z, world.solids) || (world.wet(p.x, p.z) && !world.wet(ox, oz)) || Math.hypot(p.x - bx, p.z - bz) > 0.6) { p.x = ox; p.z = oz; return false; }
+  if (overlaps(p.x, p.z, world.solids, rad - 0.02) || (world.wet(p.x, p.z) && !world.wet(ox, oz)) || Math.hypot(p.x - bx, p.z - bz) > 0.6) { p.x = ox; p.z = oz; return false; }
   return true;
 }
 // 直走不通時，往兩側偏一點再試，沿著牆或水邊滑過去，不會黏住
 const TURNS = [0, 0.5, -0.5, 1, -1, 1.4, -1.4].map((a) => [Math.cos(a), Math.sin(a)]);
-export function step(p, vx, vz, dt, world) {
+export function step(p, vx, vz, dt, world, rad = RADIUS) {
   const n = Math.max(1, Math.ceil((Math.hypot(vx, vz) * dt) / 0.1)), dx = (vx * dt) / n, dz = (vz * dt) / n;
-  for (let i = 0; i < n; i++) for (const [c, s] of TURNS) if (move(p, (dx * c - dz * s) * c, (dx * s + dz * c) * c, world)) break;
+  for (let i = 0; i < n; i++) for (const [c, s] of TURNS) if (move(p, (dx * c - dz * s) * c, (dx * s + dz * c) * c, world, rad)) break;
 }
