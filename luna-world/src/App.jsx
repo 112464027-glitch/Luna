@@ -39,11 +39,11 @@ export default function App() {
   const [code, setCode] = useState(normId(query.get('p'))), [avatar, setAvatar] = useState(null), [busy, setBusy] = useState(false), [walking, setWalking] = useState(true), [near, setNear] = useState(null), [talk, setTalk] = useState(null), [note, setNote] = useState(null), [welcome, setWelcome] = useState(''), [problem, setProblem] = useState(null);
   const [door, setDoor] = useState(null), [tut, setTut] = useState(0), moving = useRef(false);
   // 帶路：預設指向下一個還沒去過的區域；兩個版本相同
-  const [goal, setGoal] = useState(null);
+  const [goal, setGoal] = useState(null), [last, setLast] = useState('hub');
   // 故事：scene 是正在播放的段落，got 是剛找回的月光，ended 表示月亮燈已經亮回來
   const [scene, setScene] = useState(null), [got, setGot] = useState(null), [ended, setEnded] = useState(false), [car, setCar] = useState(false);
   const all = ZONES.every((q) => done[q.id]), who = TEST ? '' : code;
-  const target = tut ? (tut > 1 ? 'plaza' : null) : goal === 'off' ? null : goal || ZONES.find((q) => !done[q.id])?.id || null;
+  const target = tut ? (tut > 1 ? 'plaza' : null) : goal === 'off' ? null : goal || ZONES.find((q) => !done[q.id])?.id || ZONES[(ZONES.findIndex((q) => q.id === last) + 1) % ZONES.length].id; // 全部完成後仍然帶路
   const nextGoal = () => { const id = ZONES[(ZONES.findIndex((q) => q.id === target) + 1) % ZONES.length].id; track('guide', { zone: id }); setGoal(id); };
   const walk = useRef({ input: { key: [0, 0], joy: [0, 0], run: false }, orbit: { yaw: 0, pitch: 0.74, zoom: 1, spin: 0, to: null, held: false, pitchRange: [0.42, 1.25], zoomRange: [0.55, 1.5], sign: -1 } }).current;
   const log = useRef([]), body = useRef();
@@ -53,7 +53,7 @@ export default function App() {
     // 角色動作只反映操作狀態，兩個版本相同
     if (type === 'ask') walk.emote?.('Think', 60); else if (type === 'answer') walk.calm?.(); else if (type === 'answer_failed') walk.calm?.();
   };
-  const arrive = (id) => { track(id ? 'enter' : 'map', id ? { zone: id } : {}); setZone(id); if (id) { setGoal((g) => (g === id ? null : g)); if (tut) endTut(); } };
+  const arrive = (id) => { track(id ? 'enter' : 'map', id ? { zone: id } : {}); setZone(id); if (id) { setLast(id); setGoal((g) => (g === id ? null : g)); if (tut) endTut(); } };
   const endTut = () => { setTut(0); learned.set(); };
   // 所有進出都走同一個過場：鏡頭推向門口 → 門關著時換場景 → 門打開
   const ride = (on) => { walk.drive?.(on); setCar(Boolean(walk.driving)); track('ride', { car: Boolean(walk.driving) }); };
@@ -184,7 +184,7 @@ export default function App() {
           <>
             {near && (!tut || near.zone === 'plaza') && <button className="act" onClick={interact}>{!TOUCH && <kbd>E</kbd>}<T {...promptOf(near)} /></button>}
             {tut !== 1 && <MiniMap walk={walk} target={target} done={done} onOpen={() => { if (tut) return; track('overview'); setWalking(false); }} />}
-            {tut ? <Tutorial step={tut} touch={TOUCH} onSkip={endTut} /> : <GuideBar walk={walk} target={target} all={all} onNext={nextGoal} onOff={() => { track('guide', { zone: null }); setGoal('off'); }} onOn={() => { track('guide', { zone: 'on' }); setGoal(all ? 'plaza' : null); }} />}
+            {tut ? <Tutorial step={tut} touch={TOUCH} onSkip={endTut} /> : <GuideBar walk={walk} target={target} all={all} onNext={nextGoal} onOff={() => { track('guide', { zone: null }); setGoal('off'); }} onOn={() => { track('guide', { zone: 'on' }); setGoal(null); }} />}
             {!tut && <Ride car={car} touch={TOUCH} onRide={ride} />}
             {TOUCH && <Stick input={walk.input} />}
           </>

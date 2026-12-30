@@ -13,7 +13,7 @@ export function Menu({ children }) {
 
 const STEP = {
   1: { zh: '先試著走走看', id: 'Coba berjalan dulu' },
-  2: { zh: '跟著地上的箭頭，走到發光的月光下面', id: 'Ikuti panah di tanah sampai ke bawah cahaya bulan' },
+  2: { zh: '跟著地上的箭頭，走到光柱下的門口', id: 'Ikuti panah di tanah sampai ke pintu yang bercahaya' },
   3: { zh: '到了！從這裡進門', id: 'Sampai! Masuk dari sini' },
 };
 // 三步教學：做到了才會換下一步
