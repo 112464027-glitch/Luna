@@ -12,9 +12,9 @@ import { Emotes, Stick } from './world/Pad.jsx';
 const World = lazy(() => import('./world/World.jsx'));
 const Creator = lazy(() => import('./avatar/Creator.jsx'));
 
-// 受試者連結：?p=研究編號。組別由資料庫依編號決定，網頁不會收到。測試模式：?test=1，不需要編號，對話不存檔。
+// 受試者連結：?p=研究編號。組別由資料庫依編號決定，網頁不會收到。測試模式：?test=1，不需要編號，對話不存檔；公開版沒有測試模式。
 const query = new URLSearchParams(location.search);
-const TEST = DEMO || (query.get('test') === '1' && !query.get('p'));
+const TEST = DEMO || (!__PUBLIC__ && query.get('test') === '1' && !query.get('p'));
 const SESSION = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 const MODES = [['both', '中＋ID'], ['zh', '中文'], ['id', 'Indonesia']];
 const TOUCH = matchMedia('(pointer: coarse)').matches || query.get('touch') === '1';

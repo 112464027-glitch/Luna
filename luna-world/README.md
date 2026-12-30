@@ -7,6 +7,7 @@
 - 會寫入 Supabase 的只有角色設定（`avatar_profiles`）和有研究編號的對話（`chat_log`）。症狀記錄只留在瀏覽器記憶體，關掉頁面就消失。
 - 受試者連結：`?p=研究編號`。組別存在 `participants`，由伺服器依編號決定（A = 版本 1，B = 版本 2），網頁收不到組別。
 - 研究者測試：`?test=1`，可選版本，不需要編號，對話不存檔。
+- 公開版：Vercel 專案 `luna-world`，根目錄 `luna-world`，只從 `luna-world-live` 分支部署，沒有測試模式與檢查頁。實驗期間不要更新這個分支。
 - 編號與組別不可放進這個公開的程式庫。
 - 場景在 `src/world/`，五區文字在 `src/content.js`。
 

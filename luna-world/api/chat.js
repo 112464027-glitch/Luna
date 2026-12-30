@@ -1,4 +1,5 @@
 import { rpc, versionOf } from '../lib/db.js';
+import { PUBLIC } from '../lib/public.js';
 import { LUNA, askLuna } from '../lib/luna.js';
 import { normId, validId } from '../src/avatar/options.js';
 
@@ -16,7 +17,7 @@ export default async function handler(req, res) {
   const { participant, session, prompt, history } = req.body || {};
   let { version } = req.body || {};
   const id = participant ? normId(participant) : null;
-  if (id ? !validId(id) : !Object.hasOwn(LUNA, String(version))) return res.status(400).json({ error: '缺少研究編號或版本' });
+  if (id ? !validId(id) : PUBLIC || !Object.hasOwn(LUNA, String(version))) return res.status(400).json({ error: '缺少研究編號或版本' });
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 1000) return res.status(400).json({ error: '請輸入 1000 字以內的問題' });
   const past = (Array.isArray(history) ? history : []).slice(-12)
     .filter((m) => m && ['user', 'model'].includes(m.role) && typeof m.text === 'string')
