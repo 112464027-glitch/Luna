@@ -1,7 +1,14 @@
 {
+  "installCommand": "npm install && npm install --prefix luna-world",
+  "buildCommand": "npm run build:site --prefix luna-world",
+  "outputDirectory": "public",
   "functions": {
     "api/chat.js": {
       "maxDuration": 60
+    },
+    "api/world/*.mjs": {
+      "maxDuration": 60,
+      "includeFiles": "luna-world/{lib,src}/**"
     }
   }
 }
