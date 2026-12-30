@@ -14,19 +14,26 @@ import { view } from './kit.js';
 export const VIEW = { pitch: 0.74, wide: 13, tall: 18 }; // 預設視角與距離
 export const SCALE = 0.74; // 角色模型單位 → 世界單位
 const turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, m) => Math.max(-m, Math.min(m, v));
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 
+const SEE = 5; // NPC 注意到玩家的距離
 function Npc({ info, walk, talking }) {
-  const n = NPC[info.id], g = useRef(), rig = useRef(), y = useMemo(() => ground(...info.at), [info]), hi = useRef({ until: 0, seen: false }).current, [near, setNear] = useState(false);
-  useFrame(({ clock }, dt) => {
+  const n = NPC[info.id], g = useRef(), rig = useRef(), y = useMemo(() => ground(...info.at), [info]), hi = useRef({ until: 0, seen: false, ry: info.ry }).current, [near, setNear] = useState(false);
+  useFrame(({ clock, camera }, raw) => {
+    const dt = Math.min(raw, 0.1);
     const dx = walk.x - info.at[0], dz = walk.z - info.at[1], d = Math.hypot(dx, dz), t = clock.elapsedTime;
-    g.current.rotation.y = turnTo(g.current.rotation.y, d < 3.2 ? Math.atan2(dx, dz) : info.ry, ease(5, dt));
-    if (d < 3 && !hi.seen) { hi.seen = true; hi.until = t + ONE_SHOT.Wave; }
-    if (d > 6) hi.seen = false;
+    // 靠近時轉向玩家；玩家在它後方時最多側身，臉一定朝著畫面看得到的方向
+    const see = d < SEE, eye = Math.atan2(camera.position.x - info.at[0], camera.position.z - info.at[1]);
+    const face = see ? eye + clamp(wrap(Math.atan2(dx, dz) - eye), 0.75) : info.ry;
+    hi.ry = turnTo(hi.ry, face, ease(6, dt)); g.current.rotation.y = hi.ry;
+    if (rig.current) { const l = rig.current.look, k = ease(6, dt); l[0] += ((see ? clamp(wrap(eye - hi.ry), 0.5) : 0) - l[0]) * k; l[1] += ((see ? 0.42 : 0) - l[1]) * k; }
+    if (d < SEE - 0.5 && !hi.seen) { hi.seen = true; hi.until = t + ONE_SHOT.Wave; }
+    if (d > 7) hi.seen = false;
     if (d < 7 !== near) setNear(d < 7);
     if (rig.current) { rig.current.play(talking ? 'Talk' : t < hi.until ? 'Wave' : 'Idle'); }
   });
-  return <group position={[info.at[0], y, info.at[1]]} ref={g} rotation={[0, info.ry, 0]}><Avatar config={n.look} clip={null} rigRef={rig} scale={SCALE} />{near && <Html center position={[0, 1.62, 0]} zIndexRange={[9, 0]}><span className="name">{n.name}</span></Html>}</group>;
+  return <group position={[info.at[0], y, info.at[1]]} ref={g}><Avatar config={n.look} clip={null} rigRef={rig} scale={SCALE} />{near && <Html center position={[0, 1.62, 0]} zIndexRange={[9, 0]}><span className="name">{n.name}</span></Html>}</group>;
 }
 
 // 第三人稱移動與跟隨鏡頭。walk 是和介面共用的物件：input（方向）、位置，以及 sit／emote／place 指令。
