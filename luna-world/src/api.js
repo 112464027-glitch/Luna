@@ -4,6 +4,6 @@ export async function api(path, body) {
   if (DEMO) return (await import('./demo.js')).answer(path, body);
   const r = await fetch(path.replace('/api', import.meta.env.VITE_API || '/api'), body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || `${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(d.error || `${r.status}`), { status: r.status });
   return d;
 }

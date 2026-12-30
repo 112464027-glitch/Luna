@@ -54,6 +54,6 @@ export async function askLuna(version, prompt, history = []) {
   const res = await fetch(`${LUNA[version]}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.reply) throw new Error(data.error || 'Luna 暫時無法回答');
-  return { reply: data.reply, sources: body.retrievedSources, fixed: Boolean(core) };
+  return { reply: data.reply, sources: body.retrievedSources, fixed: Boolean(core), condition: body.ragCondition };
 }
 export { CORE };

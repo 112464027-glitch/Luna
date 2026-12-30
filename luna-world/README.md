@@ -4,8 +4,10 @@
 
 - 建置時只讀取兩個正式網頁的檢索程式與開場白（`scripts/sync-luna.mjs`），不修改它們。
 - `api/chat.js` 讀取知識庫、執行原本的檢索，再轉送到該版本正式 Luna 的 `/api/chat`。Gemini 金鑰與模型設定留在原站。
-- 症狀記錄與對話只留在瀏覽器記憶體，關掉頁面就消失。唯一會寫入 Supabase 的是角色設定（`avatar_profiles`）。
-- 受試者連結：`?v=1` 或 `?v=2`（畫面不顯示組別）；不加參數是測試模式。
+- 會寫入 Supabase 的只有角色設定（`avatar_profiles`）和有研究編號的對話（`chat_log`）。症狀記錄只留在瀏覽器記憶體，關掉頁面就消失。
+- 受試者連結：`?p=研究編號`。組別存在 `participants`，由伺服器依編號決定（A = 版本 1，B = 版本 2），網頁收不到組別。
+- 研究者測試：`?test=1`，可選版本，不需要編號，對話不存檔。
+- 編號與組別不可放進這個公開的程式庫。
 - 場景在 `src/world/`，五區文字在 `src/content.js`。
 
 ## 在 Luna repo 的 `luna-world` 分支
@@ -15,7 +17,7 @@
 
 ## 角色與走路模式
 
-- 流程：輸入匿名研究編號（或用連結 `?v=1&p=P001` 帶入）→ 沒有角色就先到角色創建中心 → 進入樂園。同一編號會恢復角色。
+- 流程：輸入匿名研究編號（或用連結 `?p=` 帶入）→ 沒有角色就先到角色創建中心 → 進入樂園。同一編號會恢復角色。
 - `src/avatar/options.js`：所有選項與檢查規則，前端和 API 共用。新增髮型或服裝時，在這裡加選項、在 `body.js` 加零件。
 - `src/avatar/rig.js`：骨架、零件、`AnimationMixer`。骨架名稱與 Mixamo 相同；換成 GLB 模型時，提供同樣的 `root`、`apply()`、`play()`、`update()`、`dispose()` 即可。
 - `src/world/layout.js`：碰撞、高度、互動點、NPC 位置。`src/world/physics.js`：移動計算。

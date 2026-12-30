@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { T } from './lang.jsx';
 import { CORE, NONE, QUESTIONS, RED, SCENARIO, STOPS, TOPICS, ZONES, visitCard } from './content.js';
-import gen from './generated.json';
 import { DEMO, api } from './api.js';
 
 const Btn = ({ zh, id, className = 'btn', ...p }) => <button className={className} {...p}><T zh={zh} id={id} /></button>;
@@ -111,16 +110,16 @@ function Reply({ text }) {
   if (!id) return <p>{zh}</p>;
   return <T zh={zh} id={id} />;
 }
-function Hub({ version, chat, setChat, finish, track }) {
-  const [text, setText] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState(''), end = useRef(), last = useRef();
+function Hub({ who, welcome, chat, setChat, finish, track }) {
+  const [text, setText] = useState(''), [lost, setLost] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(''), end = useRef(), last = useRef();
   useEffect(() => { (busy || err ? end : last).current?.scrollIntoView({ block: busy || err ? 'end' : 'start', behavior: 'smooth' }); }, [chat, busy, err]);
   const ask = async (prompt, n) => {
     if (busy || !prompt.trim()) return;
     const next = [...chat, { role: 'user', text: prompt.trim(), n }];
     setChat(next); setText(''); setErr(''); setBusy(true); track('ask', { core: n ?? null, length: prompt.length });
     try {
-      const d = await api('/api/chat', { version, prompt: prompt.trim(), history: next.slice(-12).map((m) => ({ role: m.role, text: m.text })) });
-      setChat([...next, { role: 'model', text: d.reply }]); track('answer', { core: n ?? null, sources: d.sources }); finish('hub');
+      const d = await api('/api/chat', { ...who, prompt: prompt.trim(), history: next.slice(-12).map((m) => ({ role: m.role, text: m.text })) });
+      setChat([...next, { role: 'model', text: d.reply }]); track('answer', { core: n ?? null, sources: d.sources }); setLost(d.logged === false); finish('hub');
     } catch (e) { setChat(chat); setText(n === undefined ? prompt : ''); setErr(e.message || ''); track('answer_failed', { core: n ?? null }); }
     setBusy(false);
   };
@@ -130,9 +129,10 @@ function Hub({ version, chat, setChat, finish, track }) {
       <div className="log" aria-live="polite">
         {DEMO && <p className="small">試玩頁：Luna 用知識庫內容回答，沒有使用 Gemini。</p>}
         <div className="card scenario"><P zh={SCENARIO.zh} id={SCENARIO.id} /></div>
-        <div className="msg model"><Reply text={gen.welcome[version]} /></div>
+        <div className="msg model"><Reply text={welcome} /></div>
         {chat.map((m, i) => <div key={i} className={`msg ${m.role}`} ref={i === chat.length - 1 ? last : null}>{m.role === 'model' ? <Reply text={m.text} /> : m.n !== undefined ? <T zh={CORE[m.n].zh} id={CORE[m.n].id} /> : m.text}</div>)}
         {busy && <div className="msg model wait"><i /><i /><i /></div>}
+        {lost && <div className="card warn"><P zh="這則對話沒有存檔成功，請告訴研究人員。" id="Percakapan ini belum tersimpan. Mohon beri tahu peneliti." /></div>}
         {err && <div className="card warn"><P zh={`Luna 這次沒有回答成功，請再試一次。（${err}）`} id="Luna belum berhasil menjawab. Silakan coba lagi." /></div>}
         {!busy && left.length > 0 && <div className="opts list">{left.map(([q, i]) => <button key={i} onClick={() => ask(q.zh, i)}><T zh={q.zh} id={q.id} /></button>)}</div>}
         <div ref={end} />

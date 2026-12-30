@@ -1,13 +1,7 @@
 // 角色設定的讀寫。只呼叫 avatar_profiles 的兩個函式；收到的實驗版本一律忽略，不會存進去。
-import { db } from '../lib/generated.js';
+import { rpc } from '../lib/db.js';
 import { clean, normId, validId } from '../src/avatar/options.js';
 
-const BASE = process.env.AVATAR_DB_URL || db.url;
-async function rpc(name, args) {
-  const res = await fetch(`${BASE}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: db.key, Authorization: `Bearer ${db.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
-  if (!res.ok) throw new Error(res.status === 404 ? 'avatar_profiles 尚未建立' : `角色資料庫錯誤（${res.status}）`);
-  return res.status === 204 ? null : res.json().catch(() => null);
-}
 export const toRow = (id, c) => ({ p_id: id, p_name: c.profile.name, p_age: c.profile.age, p_preferred: c.profile.preferred, p_appearance: c.appearance, p_clothing: c.clothing, p_personality: c.personality });
 export const fromRow = (r) => clean({ profile: { name: r.avatar_name, age: r.avatar_age, preferred: r.preferred_name }, appearance: r.appearance_config, clothing: r.clothing_config, personality: r.personality_config });
 

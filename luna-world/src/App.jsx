@@ -2,7 +2,8 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { Lang, T } from './lang.jsx';
 import { NPC, TOPICS, ZONES, promptOf } from './content.js';
 import { PANELS } from './panels.jsx';
-import { DEMO } from './api.js';
+import gen from './generated.json';
+import { DEMO, api } from './api.js';
 import { Guard } from './guard.jsx';
 import { normId, validId } from './avatar/options.js';
 import { loadAvatar, saveAvatar } from './avatar/store.js';
@@ -11,9 +12,10 @@ import { Emotes, Stick } from './world/Pad.jsx';
 const World = lazy(() => import('./world/World.jsx'));
 const Creator = lazy(() => import('./avatar/Creator.jsx'));
 
-// 受試者連結：?v=1 或 ?v=2，畫面不顯示組別。沒有 v 時是研究者測試模式。&p= 是匿名研究編號。
-const query = new URLSearchParams(location.search), param = query.get('v');
-const LOCKED = ['1', '2'].includes(param) ? param : null;
+// 受試者連結：?p=研究編號。組別由資料庫依編號決定，網頁不會收到。測試模式：?test=1，不需要編號，對話不存檔。
+const query = new URLSearchParams(location.search);
+const TEST = DEMO || (query.get('test') === '1' && !query.get('p'));
+const SESSION = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 const MODES = [['both', '中＋ID'], ['zh', '中文'], ['id', 'Indonesia']];
 const TOUCH = matchMedia('(pointer: coarse)').matches || query.get('touch') === '1';
 const SAVED = {
@@ -24,13 +26,13 @@ const SAVED = {
 };
 
 export default function App() {
-  const [version, setVersion] = useState(LOCKED || (DEMO ? '2' : null)), [mode, setMode] = useState('both'), [stage, setStage] = useState('intro'), [ready, setReady] = useState(false);
+  const [version, setVersion] = useState(DEMO ? '2' : null), [mode, setMode] = useState('both'), [stage, setStage] = useState('intro'), [ready, setReady] = useState(false);
   const [zone, setZone] = useState(null), [topic, setTopic] = useState(null), [done, setDone] = useState({}), [rec, setRec] = useState({}), [qs, setQs] = useState([]), [chat, setChat] = useState([]);
   // 角色資料和實驗版本分開：avatar 不會進入對話請求，version 不會進入角色請求
-  const [code, setCode] = useState(normId(query.get('p'))), [avatar, setAvatar] = useState(null), [busy, setBusy] = useState(false), [walking, setWalking] = useState(true), [near, setNear] = useState(null), [talk, setTalk] = useState(null), [note, setNote] = useState(null), [moved, setMoved] = useState(false);
+  const [code, setCode] = useState(normId(query.get('p'))), [avatar, setAvatar] = useState(null), [busy, setBusy] = useState(false), [walking, setWalking] = useState(true), [near, setNear] = useState(null), [talk, setTalk] = useState(null), [note, setNote] = useState(null), [welcome, setWelcome] = useState(''), [problem, setProblem] = useState(null), [moved, setMoved] = useState(false);
   const walk = useRef({ input: { key: [0, 0], joy: [0, 0], run: false }, orbit: { yaw: 0, pitch: 0.22, zoom: 1, spin: 0, to: null, held: false, pitchRange: [0.04, 1.15], zoomRange: [0.45, 1.9], sign: -1 } }).current;
   const log = useRef([]), body = useRef();
-  const intro = stage === 'intro', making = stage === 'creator', codeBad = code !== '' && !validId(code), free = stage === 'world' && !zone && !talk;
+  const intro = stage === 'intro', making = stage === 'creator', codeBad = !TEST && code !== '' && !validId(code), free = stage === 'world' && !zone && !talk;
   const track = (type, data = {}) => {
     log.current.push({ at: new Date().toISOString(), type, ...data });
     // 角色動作只反映操作狀態，兩個版本相同
@@ -56,13 +58,17 @@ export default function App() {
   useKeys(walk.input, free && walking, interact);
 
   const enter = async () => {
-    setBusy(true);
-    const saved = await loadAvatar(code);
+    setBusy(true); setProblem(null);
+    try { setWelcome(TEST ? gen.welcome[version] : (await api('/api/enter', { participant: code })).welcome); } catch (e) {
+      setBusy(false);
+      return setProblem(e.status === 404 ? { zh: '找不到這個研究編號，請再檢查一次或詢問研究人員。', id: 'Kode penelitian ini tidak ditemukan. Periksa lagi atau tanyakan kepada peneliti.' } : { zh: '目前無法連線，請稍後再試。', id: 'Sambungan sedang bermasalah. Coba lagi nanti.' });
+    }
+    const saved = await loadAvatar(TEST ? '' : code);
     setBusy(false); track('start', { mode });
     if (saved) { setAvatar(saved); setStage('world'); go('plaza'); } else setStage('creator');
   };
   const keep = async (config) => {
-    const first = !avatar, where = await saveAvatar(code, config);
+    const first = !avatar, where = await saveAvatar(TEST ? '' : code, config);
     setAvatar(config); setNote(SAVED[where]); track('avatar_saved', { where }); setStage('world');
     if (first) go('plaza');
   };
@@ -88,9 +94,9 @@ export default function App() {
           <main className="intro">
             <h1>Luna World</h1>
             <p><T zh="和 Luna 一起認識女性健康、整理看診資訊。" id="Kenali kesehatan perempuan dan siapkan informasi untuk periksa bersama Luna." /></p>
-            {!LOCKED && <fieldset><legend>測試模式：選擇 Luna 的版本（受試者不會看到）</legend>{[['1', '版本 1：A 組，自主支持'], ['2', '版本 2：B 組，情感支持']].map(([v, label]) => <label key={v}><input type="radio" name="v" checked={version === v} onChange={() => setVersion(v)} />{label}</label>)}</fieldset>}
-            <label className="code"><T zh="研究編號（由研究人員提供，沒有可留空）" id="Kode penelitian (dari peneliti, boleh kosong)" /><input value={code} maxLength={24} autoComplete="off" autoCapitalize="characters" spellCheck="false" placeholder="P001" aria-invalid={codeBad} onChange={(e) => setCode(normId(e.target.value))} />{codeBad && <span className="bad"><T zh="編號是 3 到 24 個英文字母或數字，不要輸入姓名、電話或證件號碼。" id="Kode terdiri dari 3–24 huruf atau angka. Jangan isi nama, nomor telepon, atau nomor identitas." /></span>}</label>
-            <button className="btn main big" disabled={!version || codeBad || busy} onClick={enter}><T zh="進入樂園" id="Masuk" /></button>
+            {TEST && !DEMO && <fieldset><legend>測試模式：選擇 Luna 的版本，對話不會存檔</legend>{[['1', '版本 1：A 組，自主支持'], ['2', '版本 2：B 組，情感支持']].map(([v, label]) => <label key={v}><input type="radio" name="v" checked={version === v} onChange={() => setVersion(v)} />{label}</label>)}</fieldset>}
+            {!TEST && <label className="code"><T zh="研究編號（由研究人員提供）" id="Kode penelitian (dari peneliti)" /><input value={code} maxLength={24} autoComplete="off" autoCapitalize="characters" spellCheck="false" aria-invalid={codeBad || Boolean(problem)} onKeyDown={(e) => { if (e.key === 'Enter' && validId(code) && !busy) enter(); }} onChange={(e) => { setCode(normId(e.target.value)); setProblem(null); }} />{codeBad && <span className="bad"><T zh="編號是 3 到 24 個英文字母或數字，不要輸入姓名、電話或證件號碼。" id="Kode terdiri dari 3–24 huruf atau angka. Jangan isi nama, nomor telepon, atau nomor identitas." /></span>}{problem && <span className="bad" role="alert"><T {...problem} /></span>}</label>}
+            <button className="btn main big" disabled={busy || (TEST ? !version : !validId(code))} onClick={enter}><T zh="進入樂園" id="Masuk" /></button>
           </main>
         )}
         {making && <Guard text={{ zh: '無法開啟角色創建。', id: 'Pembuatan karakter tidak bisa dibuka.' }} onFail={() => setStage('world')}><Suspense fallback={<p className="loading"><T zh="讀取中…" id="Memuat…" /></p>}><Creator initial={avatar} onDone={keep} onCancel={avatar ? () => setStage('world') : null} /></Suspense></Guard>}
@@ -104,12 +110,12 @@ export default function App() {
         {stage === 'world' && Panel && (
           <aside className={`panel p-${zone}`} style={{ '--c': z.color }} aria-label={z.en}>
             <div className="head"><div><h2>{z.en}</h2><T zh={z.zh} id={z.idn} /></div><button className="close" onClick={() => go(null)}>{walking ? <T zh="回樂園" id="Kembali" /> : <T zh="回地圖" id="Peta" />}</button></div>
-            <div className="body" ref={body}><Panel key={zone} {...{ version, topic, setTopic, rec, setRec, qs, setQs, chat, setChat, finish, go, track }} /></div>
+            <div className="body" ref={body}><Panel key={zone} {...{ who: TEST ? { version } : { participant: code, session: SESSION }, welcome, topic, setTopic, rec, setRec, qs, setQs, chat, setChat, finish, go, track }} /></div>
           </aside>
         )}
 
         {stage === 'world' && !zone && (
-          <div className="progress"><T zh={`已完成 ${count}／5 區`} id={`${count} dari 5 area selesai`} />{!LOCKED && !DEMO && <button className="link" onClick={save}>下載操作紀錄</button>}
+          <div className="progress"><T zh={`已完成 ${count}／5 區`} id={`${count} dari 5 area selesai`} />{TEST && !DEMO && <button className="link" onClick={save}>下載操作紀錄</button>}
             <div className="tools"><button onClick={() => { setTalk(null); setWalking(!walking); }}>{walking ? <T zh="看地圖" id="Peta" /> : <T zh="回到角色" id="Ke karakter" />}</button><button onClick={() => { setTalk(null); setStage('creator'); }}><T zh="修改角色" id="Ubah karakter" /></button></div></div>
         )}
         {free && walking && (
