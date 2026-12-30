@@ -11,6 +11,7 @@ import { RUN, WALK, overlaps, step } from './physics.js';
 import { NPC } from '../content.js';
 import { view } from './kit.js';
 import { Trail } from './Trail.jsx';
+import { doorOf } from './doors.js';
 
 export const VIEW = { pitch: 0.74, wide: 13, tall: 18 }; // 預設視角與距離
 export const SCALE = 0.74; // 角色模型單位 → 世界單位
@@ -38,12 +39,12 @@ function Npc({ info, walk, talking }) {
 }
 
 // 第三人稱移動與跟隨鏡頭。walk 是和介面共用的物件：input（方向）、位置，以及 sit／emote／place 指令。
-export function Walk({ avatar, walk, trees, active, panel, talk, onNear, target }) {
+export function Walk({ avatar, walk, trees, active, inside, talk, onNear, target }) {
   const { camera, size, gl } = useThree(), body = useRef(), rig = useRef();
   const world = useMemo(() => ({ solids: [...solids(trees), ...npcSolids], wet }), [trees]);
   // 必須在第一格畫面之前就有位置，否則鏡頭會算出 NaN，整個畫面只剩天空
   if (!Number.isFinite(walk.x) || !Number.isFinite(walk.z)) Object.assign(walk, { x: START[0], z: START[1], yaw: Math.PI });
-  const orbit = walk.orbit, st = useRef({ v: 0, y: null, near: null, until: 0, one: null, sit: null, cy: null, lx: 0, lz: 0, ox: 0, oy: 0 }).current;
+  const orbit = walk.orbit, st = useRef({ v: 0, y: null, near: null, until: 0, one: null, sit: null, cy: null, lx: 0, lz: 0, dive: null }).current;
   usePointerOrbit(gl.domElement, orbit);
   useEffect(() => {
     walk.solids = world.solids;
@@ -51,13 +52,17 @@ export function Walk({ avatar, walk, trees, active, panel, talk, onNear, target 
     walk.place = (id) => { const p = PLACES[id]; if (Math.hypot(walk.x - p.at[0], walk.z - p.at[1]) < p.size * 1.05) return; [walk.x, walk.z] = ENTRY[id]; walk.yaw = Math.PI; orbit.yaw = 0; st.sit = null; st.y = null; st.cy = null; st.lx = st.lz = 0; };
     walk.reset = () => { orbit.to = 0; };
     walk.sit = (seat) => { st.sit = seat; };
-    walk.emote = (clip, sec = ONE_SHOT[clip]) => { if (st.sit) return; st.one = clip; st.until = performance.now() + sec * 1000; };
-    walk.calm = () => { st.one = null; };
+    // 進門：角色走向門口，鏡頭跟著推進。真正的位置不變，出來時站在原地
+    walk.dive = (id, spot) => { const d = doorOf(id, spot); st.sit = null; st.v = 0; st.dive = { d, t: 0, eye: camera.position.clone(), x: walk.x, z: walk.z }; walk.yaw = Math.atan2(d.x - walk.x, d.z - walk.z); };
+    walk.undive = () => { if (st.dive) walk.yaw = Math.atan2(st.dive.d.nx, st.dive.d.nz); st.dive = null; st.cy = null; st.lx = st.lz = 0; };
+    walk.emote = (clip, sec = ONE_SHOT[clip]) => { walk.mood = { clip, until: performance.now() + sec * 1000 }; if (st.sit) return; st.one = clip; st.until = performance.now() + sec * 1000; };
+    walk.calm = () => { st.one = null; walk.mood = null; };
     if (import.meta.env.DEV) window.__walk = walk;
   }, [walk, world, orbit, st]);
   useEffect(() => () => { camera.near = 5; camera.clearViewOffset(); view.uOn.value = 0; }, [camera]);
 
   useFrame((_, raw) => {
+    if (inside) return; // 在室內時鏡頭交給 Room
     const dt = Math.min(raw, 0.12), now = performance.now(), inp = walk.input;
     let [ix, iy] = active ? (Math.hypot(...inp.joy) > 0.18 ? inp.joy : inp.key) : [0, 0];
     const mag = Math.hypot(ix, iy), go = mag > 0;
@@ -94,9 +99,21 @@ export function Walk({ avatar, walk, trees, active, panel, talk, onNear, target 
     if (active && !st.sit) for (const s of SPOTS) { const d = Math.hypot(s.x - walk.x, s.z - walk.z) / s.r; if (d < best) { best = d; near = s; } }
     if (near !== st.near) { st.near = near; onNear(near); }
 
+    if (st.dive) {
+      const { d, eye } = st.dive, t = (st.dive.t = Math.min(1, st.dive.t + dt / 0.85)), k = t * t * (3 - 2 * t), go = Math.min(1, t * 1.15);
+      const ax = st.dive.x + (d.x + d.nx * 0.35 - st.dive.x) * go, az = st.dive.z + (d.z + d.nz * 0.35 - st.dive.z) * go;
+      body.current.position.set(ax, ground(ax, az), az); body.current.rotation.y = walk.yaw; rig.current?.play('Walk', 1.4);
+      const mix = (a, b) => a + (b - a) * k, far = size.height > size.width ? 5.4 : 4;
+      camera.near = 0.3; camera.clearViewOffset();
+      camera.position.set(mix(eye.x, d.x + d.nx * far), mix(eye.y, d.y + 0.7), mix(eye.z, d.z + d.nz * far));
+      camera.lookAt(mix(st.dive.x, d.x), mix(st.y + 0.7, d.y), mix(st.dive.z, d.z));
+      view.uEye.value.copy(camera.position); view.uWho.value.set(ax, d.y, az); view.uOn.value = 1;
+      return;
+    }
+
     // 鏡頭：固定的斜上方視角，只有使用者拖曳時才轉。擋住角色的東西由 seeThrough 變透明，鏡頭不閃避
     if (orbit.to !== null) { const g = Math.atan2(Math.sin(orbit.to - orbit.yaw), Math.cos(orbit.to - orbit.yaw)); orbit.yaw += g * ease(8, dt); orbit.pitch += (VIEW.pitch - orbit.pitch) * ease(8, dt); orbit.zoom += (1 - orbit.zoom) * ease(8, dt); if (Math.abs(g) < 0.005 && Math.abs(orbit.pitch - VIEW.pitch) < 0.005) orbit.to = null; }
-    const side = size.width >= 820, tall = size.height > size.width, dist = (tall ? VIEW.tall : VIEW.wide) * orbit.zoom;
+    const tall = size.height > size.width, dist = (tall ? VIEW.tall : VIEW.wide) * orbit.zoom;
     // 往前進方向多看一點
     const ahead = st.v && !st.sit ? (st.v / RUN) * 1.3 : 0;
     st.lx += ((st.dx || 0) * ahead - st.lx) * ease(2.2, dt); st.lz += ((st.dz || 0) * ahead - st.lz) * ease(2.2, dt);
@@ -105,9 +122,8 @@ export function Walk({ avatar, walk, trees, active, panel, talk, onNear, target 
     camera.position.set(tx + Math.sin(orbit.yaw) * cp * dist, ty2 + Math.sin(orbit.pitch) * dist, tz + Math.cos(orbit.yaw) * cp * dist);
     camera.lookAt(tx, ty2, tz);
     view.uEye.value.copy(camera.position); view.uWho.value.set(px, st.y + 0.7 * h, pz); view.uOn.value = 1;
-    st.ox += ((panel && side ? 440 / size.width / 2 : 0) - st.ox) * ease(4, dt); st.oy += ((panel && !side ? 0.29 : 0) - st.oy) * ease(4, dt);
     if (camera.near !== 1) camera.near = 1;
-    camera.setViewOffset(size.width, size.height, st.ox * size.width, st.oy * size.height, size.width, size.height);
+    camera.setViewOffset(size.width, size.height, 0, 0, size.width, size.height);
   });
   return (
     <>

@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { T } from '../lang.jsx';
 
 // 虛擬搖桿：推到底是跑步。只在觸控裝置顯示。
 export function Stick({ input }) {
@@ -9,4 +8,3 @@ export function Stick({ input }) {
   const end = (e) => { if (e.pointerId === id.current) { id.current = null; set(0, 0); } };
   return <div className="stick" ref={base} aria-hidden="true" onPointerDown={(e) => { id.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); move(e); }} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}><i style={{ transform: `translate(${k[0] * 38}px,${k[1] * 38}px)` }} /></div>;
 }
-export const Emotes = ({ walk }) => <div className="emotes">{[['Wave', '揮手', 'Melambai'], ['Celebrate', '慶祝', 'Merayakan']].map(([c, zh, id]) => <button key={c} type="button" onClick={() => walk.emote?.(c)}><T zh={zh} id={id} /></button>)}<button type="button" onClick={() => walk.reset?.()}><T zh="視角重設" id="Atur kamera" /></button></div>;

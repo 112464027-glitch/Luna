@@ -40,13 +40,14 @@ export function MiniMap({ walk, target, done, onOpen }) {
 }
 
 // 帶路列：目的地、距離、換一區、關閉
-export function GuideBar({ walk, target, onNext, onOff, onOn }) {
+export function GuideBar({ walk, target, all, onNext, onOff, onOn }) {
   const far = useRef(), z = ZONES.find((q) => q.id === target);
   useEffect(() => { const t = setInterval(() => { if (far.current && walk.route) far.current.textContent = `${Math.max(1, Math.round(walk.route.length))} m`; }, 250); return () => clearInterval(t); }, [walk]);
+  if (!z && all) return <div className="guide off"><span className="to"><T zh="五個區域都去過了，可以自由逛逛" id="Kelima area sudah dikunjungi. Silakan jelajahi sesukamu" /></span></div>;
   if (!z) return <div className="guide off"><button type="button" onClick={onOn}><T zh="開啟帶路" id="Tunjukkan arah" /></button></div>;
   return (
     <div className="guide" style={{ '--c': z.color }}>
-      <i>{z.no}</i><span className="to"><T zh={`跟著箭頭：${z.zh}`} id={`Ikuti panah: ${z.sz === z.zh ? z.idn : z.si}`} /></span><b ref={far} />
+      <i>{z.no}</i><span className="to"><T zh={`下一站：${z.zh}`} id={`Berikutnya: ${z.sz === z.zh ? z.idn : z.si}`} /></span><b ref={far} />
       <button type="button" onClick={onNext}><T zh="換一區" id="Ganti" /></button><button type="button" className="x" onClick={onOff} aria-label="關閉帶路 / Tutup petunjuk arah">✕</button>
     </div>
   );
