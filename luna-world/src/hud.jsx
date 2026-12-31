@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { T } from './lang.jsx';
 import { Face } from './face.jsx';
 import { ZONES } from './content.js';
+import { MusicButton } from './music.jsx';
 import { QUEST } from './story.js';
 
 // 不常用的功能收在選單裡，畫面只留下需要的東西
@@ -57,6 +58,7 @@ export function Scene({ line, end, n, total, onNext, onSkip }) {
   useEffect(() => { const f = (e) => { if (e.repeat) return; if (e.key === 'Escape') onSkip(); else if (['Enter', ' ', 'ArrowRight'].includes(e.key) && e.target.tagName !== 'BUTTON') { e.preventDefault(); next(); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); });
   return (
     <section className="scene" role="dialog" aria-label="故事 / Cerita" onClick={next}>
+      <MusicButton />
       <button type="button" className="sskip" onClick={(e) => { e.stopPropagation(); onSkip(); }}><T zh="跳過故事" id="Lewati cerita" /></button>
       {line.boom && <span className="boom" key={n} aria-hidden="true"><T zh={line.boom[0]} id={line.boom[1]} /></span>}
       <div className={`speech${line.who ? '' : ' tell'}`}>{line.who && <Face key={line.who} who={line.who} name={name} />}<div className="words" aria-live="polite">{name && <b className="who">{name}</b>}<p key={n}><T zh={line.zh} id={line.id} /></p></div>

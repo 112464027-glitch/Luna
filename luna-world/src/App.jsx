@@ -11,6 +11,7 @@ import { useKeys } from './world/controls.js';
 import { Stick } from './world/Pad.jsx';
 import { GuideBar, MiniMap } from './world/MiniMap.jsx';
 import { Door, Got, Menu, Moons, Quest, Ride, Scene, Tutorial } from './hud.jsx';
+import { MusicButton, music } from './music.jsx';
 import { ENDING, OPENING } from './story.js';
 const World = lazy(() => import('./world/World.jsx'));
 const Creator = lazy(() => import('./avatar/Creator.jsx'));
@@ -107,7 +108,10 @@ export default function App() {
   }, [near, walking, zone, tut]);
   useKeys(walk.input, free && walking, interact);
 
+  // 配樂只跟場景有關，兩個版本相同：室外輕快，室內安靜
+  useEffect(() => { music.scene(zone ? 'room' : 'island'); }, [zone]);
   const enter = async () => {
+    music.start(); // 瀏覽器規定要在使用者按下按鈕時才能開始播放
     setBusy(true); setProblem(null);
     try { setWelcome(TEST ? gen.welcome[version] : (await api('/api/enter', { participant: code })).welcome); } catch (e) {
       setBusy(false);
@@ -140,7 +144,7 @@ export default function App() {
 
         <header>
           <span className="logo">Luna World</span>
-          <div className="seg" role="group" aria-label="語言 / Bahasa">{MODES.map(([m, label]) => <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{label}</button>)}</div>
+          <div className="tools"><MusicButton /><div className="seg" role="group" aria-label="語言 / Bahasa">{MODES.map(([m, label]) => <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{label}</button>)}</div></div>
         </header>
 
         {intro && (
@@ -151,6 +155,7 @@ export default function App() {
             {TEST && !DEMO && <fieldset><legend>測試模式：選擇 Luna 的版本，對話不會存檔</legend>{[['1', '版本 1：A 組，自主支持'], ['2', '版本 2：B 組，情感支持']].map(([v, label]) => <label key={v}><input type="radio" name="v" checked={version === v} onChange={() => setVersion(v)} />{label}</label>)}</fieldset>}
             {!TEST && <label className="code"><T zh="研究編號（由研究人員提供）" id="Kode penelitian (dari peneliti)" /><input value={code} maxLength={24} autoComplete="off" autoCapitalize="characters" spellCheck="false" aria-invalid={codeBad || Boolean(problem)} onKeyDown={(e) => { if (e.key === 'Enter' && validId(code) && !busy) enter(); }} onChange={(e) => { setCode(normId(e.target.value)); setProblem(null); }} />{codeBad && <span className="bad"><T zh="編號是 3 到 24 個英文字母或數字，不要輸入姓名、電話或證件號碼。" id="Kode terdiri dari 3–24 huruf atau angka. Jangan isi nama, nomor telepon, atau nomor identitas." /></span>}{problem && <span className="bad" role="alert"><T {...problem} /></span>}</label>}
             <button className="btn main big" disabled={busy || (TEST ? !version : !validId(code))} onClick={enter}><T zh="進入樂園" id="Masuk" /></button>
+            <p className="small"><T zh="♪ 有背景音樂，可隨時關閉" id="♪ Ada musik latar, bisa dimatikan" /></p>
           </main>
         )}
         {making && <Guard text={{ zh: '無法開啟角色創建。', id: 'Pembuatan karakter tidak bisa dibuka.' }} onFail={() => setStage('world')}><Suspense fallback={<p className="loading"><T zh="讀取中…" id="Memuat…" /></p>}><Creator initial={avatar} onDone={keep} onCancel={avatar ? () => setStage('world') : null} /></Suspense></Guard>}

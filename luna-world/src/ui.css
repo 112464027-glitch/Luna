@@ -224,3 +224,11 @@ kbd{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;ba
 .gate{display:flex;align-items:center;gap:8px;width:max-content;background:var(--paper);border:3px solid var(--c);border-radius:16px;padding:4px 12px 4px 6px;font:600 14px/1.2 var(--text);pointer-events:none;animation:nod 1.1s infinite}.gate i{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--c);color:#fff;font:800 16px/1 var(--display)}.gate .t{white-space:nowrap}
 @keyframes nod{50%{transform:translateY(-5px)}}
 @media(max-width:819px){.dir{width:28px;height:28px}}
+
+/* ── 音樂 ── */
+.tools{display:flex;gap:8px;align-items:center}.music{width:44px;height:44px;border-radius:14px;background:var(--paper);display:grid;place-items:center;flex:none;padding:0}.music svg{width:23px;height:23px}.music[aria-pressed=false]{color:#8a7d99}
+.scene .music{position:absolute;left:16px;top:calc(7vh + 12px);z-index:2;width:46px;height:46px}
+@media(max-width:819px){.tools{gap:5px}.music{width:40px}.logo{font-size:17px}.seg button{padding:6px 7px}}
+.logo{white-space:nowrap}.intro{max-height:calc(100dvh - 24px);overflow-y:auto}
+@media(max-width:380px){.logo{font-size:14px;padding:7px 8px 5px}}
+@media(max-width:819px) and (max-height:700px){.intro{padding:16px 20px;gap:9px}.intro h1{font-size:32px}.plan{gap:4px}.plan li{font-size:14px}}
